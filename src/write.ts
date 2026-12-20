@@ -1,9 +1,8 @@
-import { findMetadata, KNS_NAMESPACE, parseXml, scanElements } from "./read.js";
+import { findMetadata, KNS_NAMESPACE, localName, parseXml, scanElements, type ScannedElement } from "./scan.js";
 import type { ExtraAttribute, Pattern } from "./types.js";
 
 const XML_NAMESPACE = "http://www.w3.org/XML/1998/namespace";
 
-/** Up to six decimals, no exponent, no trailing zeros, no float noise. */
 function number(value: number): string {
   if (!Number.isFinite(value)) throw new RangeError(`Cannot write ${value} as a pattern value.`);
   return String(Number(value.toFixed(6)));
@@ -20,17 +19,13 @@ function escapeAttribute(value: string): string {
     .replace(/\r/g, "&#13;");
 }
 
-/**
- * Chooses prefixes for the extra attributes on one pattern element and keeps
- * the namespace declarations that go with them.
- */
 class Prefixes {
   private readonly byNamespace = new Map<string, string>([[KNS_NAMESPACE, "kns"]]);
   private readonly used = new Set<string>(["kns", "xml", "xmlns"]);
 
   name(extra: ExtraAttribute): string {
     if (extra.namespace === null) return extra.name;
-    const local = extra.name.slice(extra.name.indexOf(":") + 1);
+    const local = localName(extra.name);
     if (extra.namespace === XML_NAMESPACE) return `xml:${local}`;
     let prefix = this.byNamespace.get(extra.namespace);
     if (prefix === undefined) {
@@ -66,8 +61,6 @@ function attributes(pairs: Array<[string, string | number | undefined]>, extra: 
 
 function serialize(pattern: Pattern): string {
   const prefixes = new Prefixes();
-  // Attributes are built first so that every namespace they need is known
-  // before the opening tag is written.
   let body = "";
   if (pattern.board) {
     const b = pattern.board;
@@ -100,6 +93,10 @@ function serialize(pattern: Pattern): string {
   return `${open}${prefixes.declarations()}${own}>${body}</kns:pattern>`;
 }
 
+function expandSelfClosing(text: string, element: ScannedElement, inner: string): string {
+  return `${text.slice(0, element.startTagEnd - 2)}>${inner}</${element.name}>${text.slice(element.startTagEnd)}`;
+}
+
 /**
  * Returns the SVG text with its kns pattern inserted or replaced. Only the
  * pattern element (or, when the file has no metadata, a new metadata element
@@ -118,8 +115,7 @@ export function writePattern(svgText: string, pattern: Pattern): string {
     result = svgText.slice(0, existing.start) + patternXml + svgText.slice(existing.end);
   } else if (metadata) {
     if (metadata.selfClosing) {
-      const at = metadata.startTagEnd - 2;
-      result = `${svgText.slice(0, at)}>${patternXml}</${metadata.name}>${svgText.slice(metadata.startTagEnd)}`;
+      result = expandSelfClosing(svgText, metadata, patternXml);
     } else {
       result = svgText.slice(0, metadata.closeStart) + patternXml + svgText.slice(metadata.closeStart);
     }
@@ -128,8 +124,7 @@ export function writePattern(svgText: string, pattern: Pattern): string {
     const name = colon === -1 ? "metadata" : `${root.name.slice(0, colon)}:metadata`;
     const block = `<${name}>${patternXml}</${name}>`;
     if (root.selfClosing) {
-      const at = root.startTagEnd - 2;
-      result = `${svgText.slice(0, at)}>${block}</${root.name}>${svgText.slice(root.startTagEnd)}`;
+      result = expandSelfClosing(svgText, root, block);
     } else {
       result = svgText.slice(0, root.startTagEnd) + block + svgText.slice(root.startTagEnd);
     }

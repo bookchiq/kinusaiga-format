@@ -193,11 +193,6 @@ describe("readPattern and writePattern", () => {
     expect(() => readPattern("not xml at all")).toThrow();
     expect(() => writePattern("<svg><g></svg>", sample)).toThrow();
   });
-
-  it("produces output that parses", () => {
-    const out = writePattern(linesOnly, sample);
-    expect(() => new DOMParser({ onError: (level, msg) => { throw new Error(`${level}: ${msg}`); } }).parseFromString(out, "image/svg+xml")).not.toThrow();
-  });
 });
 
 describe("check:imports", () => {

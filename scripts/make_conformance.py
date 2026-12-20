@@ -22,11 +22,7 @@ NS_XLINK = "http://www.w3.org/1999/xlink"
 CUT = ' stroke="#000" stroke-width="0.3" fill="none"'
 
 
-# --- number and element helpers -------------------------------------------
-
-
 def num(value):
-    """Format a number the same way on every machine."""
     text = f"{round(value, 6):.6f}".rstrip("0").rstrip(".")
     return "0" if text in ("", "-0") else text
 
@@ -48,12 +44,10 @@ def text(x, y, size, extra, content):
 
 
 def group(attrs, children):
-    """Return the lines of a <g> element wrapping already-flat child lines."""
     return [f"<g{attrs}>"] + ["  " + child for child in children] + ["</g>"]
 
 
 def svg_doc(width, height, view_w, view_h, body, namespaces=()):
-    """An SVG document. width and height are strings so units stay explicit."""
     head = ['<?xml version="1.0" encoding="UTF-8"?>', '<svg xmlns="http://www.w3.org/2000/svg"']
     for prefix, uri in namespaces:
         head.append(f'     xmlns:{prefix}="{uri}"')
@@ -64,12 +58,10 @@ def svg_doc(width, height, view_w, view_h, body, namespaces=()):
 
 
 def mm_doc(size, body, namespaces=()):
-    """A square canvas of size x size mm, one user unit per mm."""
     return svg_doc(f"{num(size)}mm", f"{num(size)}mm", size, size, body, namespaces)
 
 
 def facts(board, source, regions, junctions, dangling, ignored=(), warnings=None, stroke=None):
-    """The facts record for one fixture. Key order is fixed."""
     record = {
         "physicalSize": True,
         "board": {"x": board[0], "y": board[1], "width": board[2], "height": board[3]},
@@ -92,8 +84,6 @@ def refused(reason):
     return {"physicalSize": False, "refused": reason}
 
 
-# --- shared drawings --------------------------------------------------------
-
 # Four squares: two full-length lines crossing at the middle of a 120 mm board.
 FOUR_SQUARES = (
     line(60, 0, 60, 120),
@@ -114,11 +104,7 @@ def enriched_doc(metadata_lines):
     return mm_doc(120, body, [("kns", NS_KNS)])
 
 
-# --- the cases --------------------------------------------------------------
-
-
 def build_cases():
-    """Return a list of (name, svg text, facts record), in a fixed order."""
     cases = []
 
     # Two long lines that cross, tilted a little so the crossing is not axis aligned.
@@ -204,8 +190,6 @@ def build_cases():
         ),
     ))
 
-    # <use> of a <g> inside <defs> and of a <symbol>. Stroke styling is inherited from the
-    # group around the <use> elements.
     defs = [
         "<defs>",
         '  <g id="bar-vertical">',
@@ -242,7 +226,6 @@ def build_cases():
             facts((0, 0, 127, 127), "canvas", 4, FOUR_SQUARES_JUNCTIONS, 0, stroke=0.3),
         ))
 
-    # No physical size: pixels, and no unit at all. A reader refuses both.
     cases.append((
         "units-px",
         four_squares_doc("120px", "120px", 120, 120),
@@ -315,7 +298,6 @@ def build_cases():
         ),
     ))
 
-    # Enriched, metadata matches the four squares.
     matching = [
         '<kns:pattern version="1" units="mm">',
         '  <kns:board x="0" y="0" width="120" height="120"/>',
@@ -378,15 +360,11 @@ def build_cases():
 
 
 def expected_files():
-    """Map of repo-relative path -> bytes for everything the script generates."""
     files = {}
     for name, svg, record in build_cases():
         files[f"fixtures/{name}.svg"] = svg.encode("utf-8")
         files[f"conformance/{name}.json"] = (json.dumps(record, indent=2) + "\n").encode("utf-8")
     return files
-
-
-# --- main ---------------------------------------------------------------------
 
 
 def main(argv):

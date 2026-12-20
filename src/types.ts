@@ -39,7 +39,8 @@ export interface Region {
   extra?: ExtraAttribute[];
 }
 
-export type EdgeTagValue = "same" | "related" | "distinct";
+export const EDGE_TAGS = ["same", "related", "distinct"] as const;
+export type EdgeTagValue = (typeof EDGE_TAGS)[number];
 
 export interface EdgeTag {
   a: string;

@@ -1,5 +1,3 @@
-// Fails if any TypeScript file under src/ imports a Node-only module, so the
-// library keeps working in browsers. Pass a directory to check instead of src/.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,8 +7,6 @@ const NODE_BUILTINS = new Set([
   "events", "http", "https", "net", "zlib", "process", "worker_threads",
 ]);
 
-// Matches the module specifier of `import ... from "x"`, `import "x"`,
-// `export ... from "x"` and `import("x")`.
 const SPECIFIER = /(?:\bfrom\s*|\bimport\s*\(?\s*)(["'])([^"']+)\1/g;
 
 function isNodeOnly(specifier) {
@@ -29,8 +25,7 @@ function sourceFiles(dir) {
   return files;
 }
 
-/** Returns one `{ file, specifier }` per Node-only import found under `dir`. */
-export function findNodeImports(dir) {
+function findNodeImports(dir) {
   const found = [];
   for (const file of sourceFiles(dir)) {
     const text = readFileSync(file, "utf8");
@@ -41,12 +36,10 @@ export function findNodeImports(dir) {
   return found;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const dir = process.argv[2] ?? fileURLToPath(new URL("../src", import.meta.url));
-  const found = findNodeImports(dir);
-  for (const { file, specifier } of found) {
-    console.error(`${file}: imports Node-only module "${specifier}"`);
-  }
-  if (found.length > 0) process.exit(1);
-  console.log("No Node-only imports in src/.");
+const dir = process.argv[2] ?? fileURLToPath(new URL("../src", import.meta.url));
+const found = findNodeImports(dir);
+for (const { file, specifier } of found) {
+  console.error(`${file}: imports Node-only module "${specifier}"`);
 }
+if (found.length > 0) process.exit(1);
+console.log("No Node-only imports in src/.");
