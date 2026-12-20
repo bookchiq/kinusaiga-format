@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg"
+     xmlns:kns="https://makyrie.com/ns/kinusaiga/1"
+     width="120mm" height="120mm" viewBox="0 0 120 120">
+  <metadata>
+    <kns:pattern version="1" units="mm">
+      <kns:board x="0" y="0" width="120" height="120"/>
+      <kns:fabrics>
+        <kns:fabric id="indigo" name="Indigo cotton" class="solid" L="28" a="12" b="-38"/>
+        <kns:fabric id="sky" name="Sky cotton" class="solid" L="72" a="-4" b="-22"/>
+        <kns:fabric id="gold" name="Gold brocade" class="print" L="70" a="6" b="58"/>
+      </kns:fabrics>
+      <kns:regions>
+        <kns:region id="nw" x="30" y="30" fabric="indigo" tuck="1"/>
+        <kns:region id="ne" x="90" y="30" fabric="sky" tuck="2"/>
+        <kns:region id="sw" x="30" y="90" fabric="sky" tuck="3"/>
+        <kns:region id="se" x="90" y="90" fabric="gold" label="Corner" tuck="4"/>
+      </kns:regions>
+      <kns:edges>
+        <kns:edge a="nw" b="ne" x="60" y="30" tag="related"/>
+        <kns:edge a="ne" b="se" x="90" y="60" tag="distinct"/>
+      </kns:edges>
+    </kns:pattern>
+  </metadata>
+  <g stroke="#000" stroke-width="0.3" fill="none">
+    <line x1="60" y1="0" x2="60" y2="120"/>
+    <line x1="0" y1="60" x2="120" y2="60"/>
+  </g>
+</svg>

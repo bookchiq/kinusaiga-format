@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="360pt" height="360pt" viewBox="0 0 360 360">
+  <g stroke="#000" stroke-width="0.850394" fill="none">
+    <line x1="180" y1="0" x2="180" y2="360"/>
+    <line x1="0" y1="180" x2="360" y2="180"/>
+  </g>
+</svg>

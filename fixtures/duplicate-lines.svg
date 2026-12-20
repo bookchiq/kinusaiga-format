@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="120mm" height="120mm" viewBox="0 0 120 120">
+  <g stroke="#000" stroke-width="0.3" fill="none">
+    <line id="first-copy" x1="60" y1="0" x2="60" y2="120"/>
+    <line id="exact-copy" x1="60" y1="0" x2="60" y2="120"/>
+    <line id="offset-copy" x1="60.03" y1="0" x2="60.03" y2="120"/>
+  </g>
+</svg>

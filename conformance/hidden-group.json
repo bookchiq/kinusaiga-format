@@ -1,0 +1,25 @@
+{
+  "physicalSize": true,
+  "board": {
+    "x": 0,
+    "y": 0,
+    "width": 120,
+    "height": 120
+  },
+  "boardSource": "canvas",
+  "regions": 2,
+  "junctions": {
+    "3": 2
+  },
+  "danglingEnds": 0,
+  "ignored": [
+    {
+      "id": "hidden-lower",
+      "reason": "hidden"
+    },
+    {
+      "id": "hidden-upper",
+      "reason": "hidden"
+    }
+  ]
+}

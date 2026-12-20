@@ -1,0 +1,37 @@
+{
+  "physicalSize": true,
+  "board": {
+    "x": 15,
+    "y": 15,
+    "width": 120,
+    "height": 120
+  },
+  "boardSource": "legacy-rect",
+  "regions": 3,
+  "junctions": {
+    "3": 4
+  },
+  "danglingEnds": 0,
+  "ignored": [
+    {
+      "id": "bg-white",
+      "reason": "not-black"
+    },
+    {
+      "id": "board-outline",
+      "reason": "dashed"
+    },
+    {
+      "id": "label-scale",
+      "reason": "text"
+    },
+    {
+      "id": "label-title",
+      "reason": "text"
+    },
+    {
+      "id": "scale-bar",
+      "reason": "outside-board"
+    }
+  ]
+}
