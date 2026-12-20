@@ -1,0 +1,377 @@
+import type { Element } from "@xmldom/xmldom";
+import {
+  escapeAttribute,
+  KNS_NAMESPACE,
+  localName,
+  parseXml,
+  prefixOf,
+  resolvePrefix,
+  SVG_NAMESPACE,
+  scanElements,
+  type ScannedElement,
+} from "./scan.js";
+import { EDGE_TAGS } from "./types.js";
+import type {
+  Board,
+  ContainerExtras,
+  EdgeTag,
+  EdgeTagValue,
+  ExtraAttribute,
+  Fabric,
+  Pattern,
+  ReadResult,
+  Region,
+  Warning,
+} from "./types.js";
+
+/** The newest format version this library understands. */
+const SUPPORTED_VERSION = 1;
+
+/** The lexical form of xs:decimal. `Number()` alone also accepts "0x10", "1e3", "Infinity" and the like. */
+const DECIMAL = /^[+-]?(\d+(\.\d*)?|\.\d+)$/;
+
+function isEdgeTag(value: string): value is EdgeTagValue {
+  return (EDGE_TAGS as readonly string[]).includes(value);
+}
+
+/** Parses an xs:decimal, ignoring XML whitespace around it. Undefined when it isn't one. */
+function parseDecimal(raw: string): number | undefined {
+  const trimmed = raw.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, "");
+  if (!DECIMAL.test(trimmed)) return undefined;
+  const value = Number(trimmed);
+  return Number.isFinite(value) ? value : undefined;
+}
+
+/** A DOM element paired with the same element in the scan, so unmodelled XML can be copied as raw text. */
+interface Node {
+  el: Element;
+  index: number;
+}
+
+class Tree {
+  private readonly children: number[][];
+
+  constructor(
+    private readonly text: string,
+    private readonly elements: ScannedElement[],
+  ) {
+    this.children = elements.map(() => []);
+    elements.forEach((e, i) => {
+      if (e.parent >= 0) this.children[e.parent]!.push(i);
+    });
+  }
+
+  /** The element children of a node, paired with their scan entries. */
+  kids(node: Node): Node[] {
+    const scanned = this.children[node.index]!;
+    const out: Node[] = [];
+    for (let c = node.el.firstChild; c; c = c.nextSibling) {
+      if (c.nodeType !== 1) continue;
+      const index = scanned[out.length];
+      if (index === undefined) throw new Error("The XML parser and the scanner disagree about the file's structure.");
+      out.push({ el: c as Element, index });
+    }
+    if (out.length !== scanned.length) throw new Error("The XML parser and the scanner disagree about the file's structure.");
+    return out;
+  }
+
+  /**
+   * Raw text of an element the library does not model. Namespace declarations
+   * that sit on ancestors and that anything inside the element uses are
+   * declared on the element itself, so the text still resolves once moved
+   * into another file.
+   */
+  foreignText(node: Node): string {
+    const outer = this.elements[node.index]!;
+    const needed = new Map<string, string | null>();
+    for (let i = node.index; i < this.elements.length && this.elements[i]!.start < outer.end; i++) {
+      const element = this.elements[i]!;
+      const prefixes = new Set<string>([prefixOf(element.name)]);
+      for (const attr of element.attributes) {
+        const colon = attr.name.indexOf(":");
+        if (colon <= 0) continue;
+        const prefix = attr.name.slice(0, colon);
+        if (prefix !== "xmlns" && prefix !== "xml") prefixes.add(prefix);
+      }
+      for (const prefix of prefixes) {
+        if (needed.has(prefix)) continue;
+        const resolved = resolvePrefix(this.elements, i, prefix);
+        // A declaration on the outermost element or inside it travels with the text.
+        if (resolved && resolved.declaredAt < node.index) needed.set(prefix, resolved.uri);
+      }
+    }
+    let declarations = "";
+    for (const [prefix, uri] of needed) {
+      declarations += ` ${prefix === "" ? "xmlns" : `xmlns:${prefix}`}="${escapeAttribute(uri ?? "")}"`;
+    }
+    const raw = this.text.slice(outer.start, outer.end);
+    const insertAt = 1 + outer.name.length;
+    return raw.slice(0, insertAt) + declarations + raw.slice(insertAt);
+  }
+}
+
+function isKns(node: Node, name: string): boolean {
+  return node.el.namespaceURI === KNS_NAMESPACE && node.el.localName === name;
+}
+
+function extraAttributes(element: Element, known: readonly string[]): ExtraAttribute[] | undefined {
+  const extra: ExtraAttribute[] = [];
+  for (let i = 0; i < element.attributes.length; i++) {
+    const attr = element.attributes.item(i)!;
+    if (attr.name === "xmlns" || attr.name.startsWith("xmlns:")) continue;
+    if (!attr.namespaceURI && known.includes(attr.name)) continue;
+    extra.push({ name: attr.name, namespace: attr.namespaceURI || null, value: attr.value });
+  }
+  return extra.length > 0 ? extra : undefined;
+}
+
+class Reader {
+  readonly warnings: Warning[] = [];
+
+  constructor(private readonly tree: Tree) {}
+
+  warn(code: Warning["code"], message: string, id?: string): void {
+    this.warnings.push(id === undefined ? { code, message } : { code, message, id });
+  }
+
+  number(element: Element, name: string, where: string, id?: string): number | undefined {
+    const raw = element.getAttribute(name);
+    if (raw === null || element.getAttributeNode(name)?.namespaceURI) return undefined;
+    const value = parseDecimal(raw);
+    if (value === undefined) {
+      this.warn("invalid-value", `${where} has a non-numeric ${name}: "${raw}".`, id);
+      return undefined;
+    }
+    return value;
+  }
+
+  string(element: Element, name: string): string | undefined {
+    const attr = element.getAttributeNode(name);
+    return attr && !attr.namespaceURI ? attr.value : undefined;
+  }
+
+  /** The unmodelled child elements of a node: all of them, or all but the named kns child. */
+  foreignKids(node: Node, modelled?: string): string[] | undefined {
+    const out: string[] = [];
+    for (const kid of this.tree.kids(node)) {
+      if (modelled !== undefined && isKns(kid, modelled)) continue;
+      out.push(this.tree.foreignText(kid));
+    }
+    return out.length > 0 ? out : undefined;
+  }
+
+  /**
+   * Gathers what the containers of one kind carry beyond their entries. When
+   * a file repeats a container, an attribute that an earlier one already has
+   * is kept once, first value wins.
+   */
+  container(nodes: Node[], entry: string): ContainerExtras | undefined {
+    const extra: ExtraAttribute[] = [];
+    const seen = new Set<string>();
+    const foreign: string[] = [];
+    for (const node of nodes) {
+      for (const attr of extraAttributes(node.el, []) ?? []) {
+        const key = `${attr.namespace ?? ""}\u0000${localName(attr.name)}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        extra.push(attr);
+      }
+      foreign.push(...(this.foreignKids(node, entry) ?? []));
+    }
+    if (extra.length === 0 && foreign.length === 0) return undefined;
+    const out: ContainerExtras = {};
+    if (extra.length > 0) out.extra = extra;
+    if (foreign.length > 0) out.foreign = foreign;
+    return out;
+  }
+}
+
+/**
+ * Reads the kns pattern metadata from SVG text. Bad metadata produces
+ * warnings, never an exception; only text that is not well-formed XML throws.
+ */
+export function readPattern(svgText: string): ReadResult {
+  const doc = parseXml(svgText);
+  const root = doc.documentElement;
+  if (!root) return { pattern: null, warnings: [] };
+
+  const tree = new Tree(svgText, scanElements(svgText));
+  let patternNode: Node | undefined;
+  for (const child of tree.kids({ el: root, index: 0 })) {
+    if (child.el.namespaceURI === SVG_NAMESPACE && child.el.localName === "metadata") {
+      patternNode = tree.kids(child).find((k) => isKns(k, "pattern"));
+      break;
+    }
+  }
+  if (!patternNode) return { pattern: null, warnings: [] };
+
+  const r = new Reader(tree);
+  const el = patternNode.el;
+
+  const versionRaw = r.string(el, "version");
+  let version = SUPPORTED_VERSION;
+  const parsedVersion = versionRaw === undefined ? undefined : parseDecimal(versionRaw);
+  if (parsedVersion === undefined || !Number.isSafeInteger(parsedVersion) || parsedVersion < 1) {
+    r.warn("invalid-value", `The pattern's version is missing or not a positive whole number: "${versionRaw ?? ""}".`);
+  } else {
+    version = parsedVersion;
+  }
+  if (version > SUPPORTED_VERSION) {
+    r.warn("newer-version", `The file is version ${version}; this reader supports version ${SUPPORTED_VERSION}.`);
+  }
+  const units = r.string(el, "units");
+  if (units !== "mm") {
+    r.warn("invalid-value", `The pattern's units must be "mm", not "${units ?? ""}".`);
+  }
+
+  const pattern: Pattern = { version, units: "mm", fabrics: [], regions: [], edges: [], foreign: [] };
+  // Kept as written so that rewriting the file does not quietly turn "px" into "mm".
+  if (units !== undefined && units !== "mm") pattern.rawUnits = units;
+  const extra = extraAttributes(el, ["version", "units"]);
+  if (extra) pattern.extra = extra;
+
+  // Everything under the pattern that is not the first board or a container
+  // goes to `foreign`, including kns elements a newer version added.
+  let boardNode: Node | undefined;
+  const fabricsNodes: Node[] = [];
+  const regionsNodes: Node[] = [];
+  const edgesNodes: Node[] = [];
+  for (const kid of tree.kids(patternNode)) {
+    if (isKns(kid, "board") && !boardNode) boardNode = kid;
+    else if (isKns(kid, "fabrics")) fabricsNodes.push(kid);
+    else if (isKns(kid, "regions")) regionsNodes.push(kid);
+    else if (isKns(kid, "edges")) edgesNodes.push(kid);
+    else pattern.foreign.push(tree.foreignText(kid));
+  }
+
+  if (boardNode) {
+    const boardElement = boardNode.el;
+    const x = r.number(boardElement, "x", "The board");
+    const y = r.number(boardElement, "y", "The board");
+    const width = r.number(boardElement, "width", "The board");
+    const height = r.number(boardElement, "height", "The board");
+    if (x === undefined || y === undefined || width === undefined || height === undefined) {
+      r.warn("missing-required", "The board is missing x, y, width or height, so it was dropped.");
+    } else if (width <= 0 || height <= 0) {
+      r.warn("invalid-value", "The board's width and height must be greater than zero, so it was dropped.");
+    } else {
+      const board: Board = { x, y, width, height };
+      const boardExtra = extraAttributes(boardElement, ["x", "y", "width", "height"]);
+      if (boardExtra) board.extra = boardExtra;
+      const boardForeign = r.foreignKids(boardNode);
+      if (boardForeign) board.foreign = boardForeign;
+      pattern.board = board;
+    }
+  }
+
+  const fabricIds = new Set<string>();
+  for (const container of fabricsNodes) {
+    for (const fabricNode of tree.kids(container).filter((k) => isKns(k, "fabric"))) {
+      const f = fabricNode.el;
+      const id = r.string(f, "id");
+      if (id === undefined) {
+        r.warn("missing-required", "A fabric has no id, so it was dropped.");
+        continue;
+      }
+      if (fabricIds.has(id)) r.warn("duplicate-id", `More than one fabric has the id "${id}".`, id);
+      fabricIds.add(id);
+      const fabric: Fabric = { id };
+      const name = r.string(f, "name");
+      if (name !== undefined) fabric.name = name;
+      const cls = r.string(f, "class");
+      if (cls !== undefined) fabric.class = cls;
+      for (const channel of ["L", "a", "b"] as const) {
+        const value = r.number(f, channel, `Fabric "${id}"`, id);
+        if (value !== undefined) fabric[channel] = value;
+      }
+      const fabricExtra = extraAttributes(f, ["id", "name", "class", "L", "a", "b"]);
+      if (fabricExtra) fabric.extra = fabricExtra;
+      const fabricForeign = r.foreignKids(fabricNode);
+      if (fabricForeign) fabric.foreign = fabricForeign;
+      pattern.fabrics.push(fabric);
+    }
+  }
+
+  const regionIds = new Set<string>();
+  for (const container of regionsNodes) {
+    for (const regionNode of tree.kids(container).filter((k) => isKns(k, "region"))) {
+      const re = regionNode.el;
+      const id = r.string(re, "id");
+      if (id === undefined) {
+        r.warn("missing-required", "A region has no id, so it was dropped.");
+        continue;
+      }
+      const x = r.number(re, "x", `Region "${id}"`, id);
+      const y = r.number(re, "y", `Region "${id}"`, id);
+      if (x === undefined || y === undefined) {
+        r.warn("missing-required", `Region "${id}" has no usable anchor (x and y), so it was dropped.`, id);
+        continue;
+      }
+      if (regionIds.has(id)) r.warn("duplicate-id", `More than one region has the id "${id}".`, id);
+      regionIds.add(id);
+      const region: Region = { id, x, y };
+      const fabric = r.string(re, "fabric");
+      if (fabric !== undefined) {
+        region.fabric = fabric;
+        if (!fabricIds.has(fabric)) {
+          r.warn("unknown-fabric", `Region "${id}" uses the fabric "${fabric}", which is not defined.`, id);
+        }
+      }
+      const label = r.string(re, "label");
+      if (label !== undefined) region.label = label;
+      const tuck = r.number(re, "tuck", `Region "${id}"`, id);
+      if (tuck !== undefined) {
+        if (Number.isSafeInteger(tuck) && tuck >= 1) region.tuck = tuck;
+        else r.warn("invalid-value", `Region "${id}" has a tuck that is not a whole number from 1: "${re.getAttribute("tuck")}".`, id);
+      }
+      const regionExtra = extraAttributes(re, ["id", "x", "y", "fabric", "label", "tuck"]);
+      if (regionExtra) region.extra = regionExtra;
+      const regionForeign = r.foreignKids(regionNode);
+      if (regionForeign) region.foreign = regionForeign;
+      pattern.regions.push(region);
+    }
+  }
+
+  for (const container of edgesNodes) {
+    for (const edgeNode of tree.kids(container).filter((k) => isKns(k, "edge"))) {
+      const ed = edgeNode.el;
+      const a = r.string(ed, "a");
+      const b = r.string(ed, "b");
+      const x = r.number(ed, "x", "An edge");
+      const y = r.number(ed, "y", "An edge");
+      if (a === undefined || b === undefined || x === undefined || y === undefined) {
+        r.warn("missing-required", "An edge is missing a, b, x or y, so it was dropped.");
+        continue;
+      }
+      const rawTag = r.string(ed, "tag");
+      let tag: EdgeTagValue = "distinct";
+      let unknownTag: string | undefined;
+      if (rawTag !== undefined) {
+        if (isEdgeTag(rawTag)) {
+          tag = rawTag;
+        } else {
+          unknownTag = rawTag;
+          r.warn("invalid-value", `The edge between "${a}" and "${b}" has an unknown tag "${rawTag}"; it is treated as distinct.`);
+        }
+      }
+      const edge: EdgeTag = { a, b, x, y, tag };
+      if (unknownTag !== undefined) edge.rawTag = unknownTag;
+      const edgeExtra = extraAttributes(ed, ["a", "b", "x", "y", "tag"]);
+      if (edgeExtra) edge.extra = edgeExtra;
+      const edgeForeign = r.foreignKids(edgeNode);
+      if (edgeForeign) edge.foreign = edgeForeign;
+      pattern.edges.push(edge);
+    }
+  }
+
+  const containers: NonNullable<Pattern["containers"]> = {};
+  const fabricsExtras = r.container(fabricsNodes, "fabric");
+  if (fabricsExtras) containers.fabrics = fabricsExtras;
+  const regionsExtras = r.container(regionsNodes, "region");
+  if (regionsExtras) containers.regions = regionsExtras;
+  const edgesExtras = r.container(edgesNodes, "edge");
+  if (edgesExtras) containers.edges = edgesExtras;
+  if (Object.keys(containers).length > 0) pattern.containers = containers;
+
+  return { pattern, warnings: r.warnings };
+}

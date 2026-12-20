@@ -1,0 +1,124 @@
+/** An attribute the reader did not recognise, kept so it survives a rewrite. */
+export interface ExtraAttribute {
+  /** The qualified name as written in the file, such as `kns:note` or `foo`. */
+  name: string;
+  /** The namespace the name resolves to, or null for an unprefixed attribute. */
+  namespace: string | null;
+  value: string;
+}
+
+export interface Board {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  extra?: ExtraAttribute[];
+  /** Child elements the reader did not recognise, as XML text, kept so they survive a rewrite. */
+  foreign?: string[];
+}
+
+export interface Fabric {
+  id: string;
+  name?: string;
+  class?: string;
+  /** CIELAB lightness. */
+  L?: number;
+  /** CIELAB green-red axis. */
+  a?: number;
+  /** CIELAB blue-yellow axis. */
+  b?: number;
+  extra?: ExtraAttribute[];
+  /** Child elements the reader did not recognise, as XML text, kept so they survive a rewrite. */
+  foreign?: string[];
+}
+
+export interface Region {
+  id: string;
+  /** Anchor point, in mm. */
+  x: number;
+  y: number;
+  fabric?: string;
+  label?: string;
+  /** The order this region is tucked, a whole number from 1. */
+  tuck?: number;
+  extra?: ExtraAttribute[];
+  /** Child elements the reader did not recognise, as XML text, kept so they survive a rewrite. */
+  foreign?: string[];
+}
+
+export const EDGE_TAGS = ["same", "related", "distinct"] as const;
+export type EdgeTagValue = (typeof EDGE_TAGS)[number];
+
+export interface EdgeTag {
+  a: string;
+  b: string;
+  x: number;
+  y: number;
+  tag: EdgeTagValue;
+  /**
+   * The tag text as the file had it, set only when it was not a known tag
+   * (`tag` is then "distinct"). The writer emits it while `tag` is still
+   * "distinct", so a rewrite does not turn an unknown tag into a known one.
+   */
+  rawTag?: string;
+  extra?: ExtraAttribute[];
+  /** Child elements the reader did not recognise, as XML text, kept so they survive a rewrite. */
+  foreign?: string[];
+}
+
+/**
+ * What a `fabrics`, `regions` or `edges` container carries besides the
+ * entries the library models.
+ */
+export interface ContainerExtras {
+  extra?: ExtraAttribute[];
+  /** Child elements other than the modelled entries, as XML text. */
+  foreign?: string[];
+}
+
+export interface Pattern {
+  version: number;
+  units: "mm";
+  /**
+   * The units text as the file had it, set only when it was not "mm". The
+   * writer emits it in place of `units`, so a rewrite does not change it.
+   */
+  rawUnits?: string;
+  board?: Board;
+  fabrics: Fabric[];
+  regions: Region[];
+  edges: EdgeTag[];
+  /** What each container element carries beyond its modelled entries. */
+  containers?: {
+    fabrics?: ContainerExtras;
+    regions?: ContainerExtras;
+    edges?: ContainerExtras;
+  };
+  /**
+   * Child elements of the pattern that the library does not model, in any
+   * namespace (including kns elements from a newer version), as XML text,
+   * kept so they survive a rewrite.
+   */
+  foreign: string[];
+  extra?: ExtraAttribute[];
+}
+
+export type WarningCode =
+  | "duplicate-id"
+  | "unknown-fabric"
+  | "invalid-value"
+  | "missing-required"
+  | "newer-version";
+
+export interface Warning {
+  code: WarningCode;
+  message: string;
+  /** The id of the fabric or region the warning is about, when there is one. */
+  id?: string;
+}
+
+export interface ReadResult {
+  /** Null when the file has no kns pattern element. */
+  pattern: Pattern | null;
+  warnings: Warning[];
+}

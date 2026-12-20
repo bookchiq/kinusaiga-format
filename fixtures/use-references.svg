@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg"
+     xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="120mm" height="120mm" viewBox="0 0 120 120">
+  <defs>
+    <g id="bar-vertical">
+      <line x1="0" y1="0" x2="0" y2="120"/>
+    </g>
+    <symbol id="bar-horizontal">
+      <line x1="0" y1="60" x2="120" y2="60"/>
+    </symbol>
+  </defs>
+  <g stroke="#000" stroke-width="0.3" fill="none">
+    <use xlink:href="#bar-vertical" x="60" y="0"/>
+    <use href="#bar-horizontal" x="0" y="0" width="120" height="120"/>
+  </g>
+</svg>

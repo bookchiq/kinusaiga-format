@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="150mm" height="160mm" viewBox="0 0 150 160">
+  <rect id="bg-white" fill="#fff" x="0" y="0" width="150" height="160"/>
+  <rect id="board-outline" fill="none" stroke="#888" stroke-width="0.3" stroke-dasharray="2 1" x="15" y="15" width="120" height="120"/>
+  <g stroke="#000" stroke-width="0.3" fill="none">
+    <line x1="55" y1="15" x2="55" y2="135"/>
+    <line x1="55" y1="75" x2="135" y2="75"/>
+    <line id="scale-bar" x1="15" y1="148" x2="65" y2="148"/>
+  </g>
+  <text id="label-title" fill="#888" x="15" y="9" font-size="5">Pattern title</text>
+  <text id="label-scale" fill="#888" x="15" y="157" font-size="5">50 mm</text>
+</svg>

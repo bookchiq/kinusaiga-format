@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { extractPatterns, svgBlocks, validate } from "./xsd.js";
 
@@ -11,6 +11,18 @@ function patternXml(inner: string, attrs = ""): string {
 describe("kns-1.xsd", () => {
   it("validates the metadata in every enriched example in the spec", () => {
     const patterns = svgBlocks(spec).flatMap(extractPatterns);
+    expect(patterns.length).toBeGreaterThan(0);
+    for (const xml of patterns) {
+      const result = validate(xml);
+      expect(result.valid, result.output).toBe(true);
+    }
+  });
+
+  it("validates the metadata in every enriched fixture", () => {
+    const dir = new URL("../fixtures/", import.meta.url);
+    const patterns = readdirSync(dir)
+      .filter((name) => name.endsWith(".svg"))
+      .flatMap((name) => extractPatterns(readFileSync(new URL(name, dir), "utf8")));
     expect(patterns.length).toBeGreaterThan(0);
     for (const xml of patterns) {
       const result = validate(xml);

@@ -30,8 +30,12 @@ export function validate(xml: string): { valid: boolean; output: string } {
     });
     return { valid: true, output };
   } catch (error) {
-    const e = error as { stderr?: string; stdout?: string };
-    return { valid: false, output: `${e.stdout ?? ""}${e.stderr ?? ""}` };
+    const e = error as { status?: number | null; stderr?: string; stdout?: string };
+    const output = `${e.stdout ?? ""}${e.stderr ?? ""}`;
+    // xmllint exits 3 only when the document fails validation. Any other failure (xmllint missing, the schema
+    // not compiling) must fail the test run, or a broken schema would make every "rejects" test pass.
+    if (e.status !== 3) throw new Error(`xmllint could not validate (exit ${e.status ?? "none"}): ${output}`);
+    return { valid: false, output };
   }
 }
 
