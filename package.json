@@ -1,8 +1,31 @@
 {
   "name": "@makyrie/kinusaiga-format",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Open SVG file format for kinusaiga patterns: spec, schema, conformance fixtures and a metadata reader/writer.",
+  "keywords": [
+    "kinusaiga",
+    "svg",
+    "pattern",
+    "file-format",
+    "specification",
+    "xml-schema",
+    "metadata",
+    "textile",
+    "craft"
+  ],
   "license": "Apache-2.0 AND CC0-1.0",
+  "author": "Sarah Lewis",
+  "homepage": "https://github.com/bookchiq/kinusaiga-format#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bookchiq/kinusaiga-format.git"
+  },
+  "bugs": {
+    "url": "https://github.com/bookchiq/kinusaiga-format/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -19,6 +42,7 @@
   },
   "files": [
     "dist",
+    "src",
     "docs",
     "schema",
     "fixtures",
@@ -30,7 +54,8 @@
     "build": "tsc -p tsconfig.json",
     "check:imports": "node scripts/check-imports.mjs",
     "test": "pnpm run check:imports && vitest run",
-    "prepare": "tsc -p tsconfig.json"
+    "prepack": "tsc -p tsconfig.json",
+    "prepublishOnly": "pnpm test"
   },
   "dependencies": {
     "@xmldom/xmldom": "0.9.12"

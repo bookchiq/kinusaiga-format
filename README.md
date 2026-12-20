@@ -19,6 +19,10 @@ See the [specification](docs/format.md) for the details and examples.
 
 ## Using the library
 
+```bash
+npm install @makyrie/kinusaiga-format
+```
+
 ```ts
 import { readPattern, writePattern } from "@makyrie/kinusaiga-format";
 
@@ -41,6 +45,8 @@ const enriched = writePattern(svgText, {
 `writePattern` inserts or replaces only the `<kns:pattern>` element. Every other byte of the file stays as it was.
 
 The library depends only on [`@xmldom/xmldom`](https://github.com/xmldom/xmldom) and uses no Node-only APIs.
+
+The package also ships the spec, the schema, the fixtures and the conformance facts, so a test suite can use them directly, for example `@makyrie/kinusaiga-format/schema/kns-1.xsd` or `@makyrie/kinusaiga-format/conformance/t-junction.json`.
 
 **Signed files:** if a file carries a content-provenance signature, such as a C2PA manifest, writing metadata into it changes its bytes and invalidates the signature.
 
