@@ -60,6 +60,15 @@ python3 scripts/make_conformance.py --check
 
 `pnpm test` runs the library tests, checks that the library imports no Node-only modules, and validates the spec's examples and the enriched fixtures against the schema with `xmllint`.
 
+## Releasing
+
+1. On a branch, bump `version` in `package.json` (for example to `0.2.0`) and open a PR.
+2. Merge it into `main`.
+3. Tag the merge commit `v` plus the version (`v0.2.0`) and push the tag.
+4. Create a GitHub release from that tag.
+
+Publishing the release runs [`publish.yml`](.github/workflows/publish.yml). It checks that the tag matches the version in `package.json`, runs the tests, builds, and publishes to npm through npm trusted publishing, with provenance and no stored token.
+
 ## Licences
 
 | What | Licence |
