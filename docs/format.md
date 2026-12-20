@@ -136,14 +136,22 @@ Readers always rebuild regions from the lines first, then attach the metadata:
 - **Edges.** An edge entry binds to the part of the boundary between regions `a` and `b` that is nearest its point, if that part is within 1 mm of the point.
 - **Board.** `<kns:board>` sets the board, as in [The board](#3-the-board).
 
-Metadata that doesn't match the drawing produces warnings, never errors. The drawing wins. Readers must warn when:
+Metadata that doesn't match the drawing produces warnings, never errors. The drawing wins. Readers must warn in the cases below. The codes give tools a shared vocabulary; the wording of the message is up to the reader.
 
-- an anchor lies outside the board or on a line;
-- two region entries bind to the same region;
-- a region entry refers to a fabric id that doesn't exist;
-- an edge entry names regions that don't share a boundary, or its point is more than 1 mm from their shared boundary;
-- an attribute has a value outside its allowed set, such as an unknown edge tag. The reader then ignores that value: an edge with an unknown tag is treated as untagged (`distinct`);
-- a required attribute is missing. A region with no anchor is dropped, and the warning names its id.
+| Code | When |
+|---|---|
+| `anchor-outside-board` | A region's anchor lies outside the board. |
+| `anchor-on-line` | A region's anchor lies on a cut line, so it binds to no region. |
+| `duplicate-region-binding` | Two region entries bind to the same region. |
+| `duplicate-id` | Two fabrics, or two regions, share an id. |
+| `unknown-fabric` | A region entry refers to a fabric id that doesn't exist. |
+| `edge-not-shared` | An edge entry names regions that don't share a boundary, or a region id that doesn't exist. |
+| `edge-point-too-far` | An edge entry's point is more than 1 mm from the shared boundary of its regions. |
+| `invalid-value` | An attribute has a value outside its allowed set, such as an unknown edge tag or a non-numeric coordinate. The reader ignores that value: an edge with an unknown tag is treated as untagged (`distinct`). |
+| `missing-required` | A required attribute is missing. The entry is dropped. For a region with no anchor, the warning names its id. |
+| `newer-version` | The file's `version` is higher than the reader supports. |
+
+The first two and the edge codes need the rebuilt regions, so only a reader that rebuilds the drawing can raise them. A metadata-only reader raises the rest.
 
 Regions with no metadata entry are simply unassigned. That is not an error.
 
