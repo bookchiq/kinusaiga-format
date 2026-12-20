@@ -1,0 +1,78 @@
+name: Publish
+
+# Publishing a GitHub release publishes the package to npm.
+# npm trusted publishing (OIDC) authenticates the publish: no npm token is stored anywhere.
+on:
+  release:
+    types: [published]
+
+# contents: read to check out the code; id-token: write lets npm exchange a GitHub OIDC token.
+permissions:
+  contents: read
+  id-token: write
+
+# Never run two publishes of the same release at once, and never cancel one halfway.
+concurrency:
+  group: publish-${{ github.event.release.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    # Trusted publishing works only on GitHub-hosted runners.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      # Actions are pinned to full commit SHAs, the same ones as ci.yml.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Reads the pnpm version from package.json's packageManager field.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      # No dependency cache in the release job, so a poisoned cache can't reach a publish.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      # The release tag (vX.Y.Z) must match package.json's version (X.Y.Z).
+      - name: Check the tag matches the package version
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          node -e '
+            const version = require("./package.json").version;
+            const tag = process.env.RELEASE_TAG;
+            if (tag !== `v${version}`) {
+              console.error(`Release tag ${tag} does not match package.json version ${version} (expected v${version}).`);
+              process.exit(1);
+            }
+            console.log(`Tag ${tag} matches package.json version ${version}.`);
+          '
+
+      # Trusted publishing needs npm 11.5.1 or later.
+      - name: Check the npm version
+        run: |
+          node -e '
+            const [major, minor, patch] = process.argv[1].split(".").map(Number);
+            const ok = major > 11 || (major === 11 && (minor > 5 || (minor === 5 && patch >= 1)));
+            if (!ok) {
+              console.error(`npm ${process.argv[1]} is too old for trusted publishing: 11.5.1 or later is needed.`);
+              process.exit(1);
+            }
+            console.log(`npm ${process.argv[1]}`);
+          ' "$(npm --version)"
+
+      # The schema tests validate with xmllint.
+      - name: Install xmllint
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxml2-utils
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # prepublishOnly runs the tests and prepack builds the library.
+      # npm adds provenance on its own for a trusted publish from a public repo.
+      - name: Publish
+        run: npm publish
