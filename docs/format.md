@@ -1,0 +1,245 @@
+# Kinusaiga Pattern Format, version 1
+
+A kinusaiga pattern is a set of cut lines on a board. Grooves are cut along the lines, and the edges of a fabric are tucked into the grooves around each region. This document specifies an SVG file format for those patterns.
+
+The format has two levels:
+
+- **Lines-only.** A plain SVG that holds the cut lines at real size and nothing else. It opens and prints correctly in browsers, Inkscape and Illustrator, and is a complete pattern on its own.
+- **Enriched.** The same file, plus a `<kns:pattern>` element inside the SVG `<metadata>` element. It records the board, fabrics, which fabric goes in which region, and tags on the edges between regions.
+
+Regions are never stored as shapes. A reader always rebuilds them from the cut lines, so the drawing stays the single source of truth. The metadata points at regions with anchor points, and stays correct when someone redraws or splits a line.
+
+The key words "must", "must not", "should" and "may" are used as in RFC 2119.
+
+## Contents
+
+1. [Units and size](#1-units-and-size)
+2. [Cut lines](#2-cut-lines)
+3. [The board](#3-the-board)
+4. [Regions](#4-regions)
+5. [The enriched level](#5-the-enriched-level)
+6. [Matching metadata to the drawing](#6-matching-metadata-to-the-drawing)
+7. [Versioning](#7-versioning)
+8. [Pitfalls](#8-pitfalls)
+9. [Examples](#9-examples)
+10. [Licence](#10-licence)
+
+## 1. Units and size
+
+A pattern file must have a physical size.
+
+- Writers must give the root `<svg>` a `width` and `height` in `mm`, and a `viewBox` whose width and height equal those values. One user unit is then one millimetre, and every coordinate in the file reads directly in mm.
+- Readers should also accept `cm`, `in`, `pt` and `pc` on `width` and `height`, and convert through the `viewBox`.
+- A file whose `width` and `height` are in `px`, or have no unit, has no physical size. Different programs assume different pixel densities (Inkscape uses 96 per inch, and older Illustrator files assume 72), so a reader must not guess one silently. It should refuse the file, or ask the user for the density or for the board's real size.
+
+Writers should not put a `transform` on the root `<svg>` or wrap the whole drawing in a scaling group. Readers must still apply any transforms they find (see [Cut lines](#2-cut-lines)).
+
+## 2. Cut lines
+
+### 2.1 How to draw them
+
+In a pattern file written to this specification:
+
+- Every cut line is drawn exactly once. Two shapes must not share a stretch of line, such as two touching rectangles that both draw their common side.
+- Cut lines are solid black strokes, 0.3 mm wide, with no fill: `stroke="#000" stroke-width="0.3" fill="none"`.
+- Lines that should meet must actually meet: an endpoint lies on the line it joins, and lines that cross are drawn crossing.
+- Cut lines may be `<line>`, `<polyline>`, `<polygon>`, `<rect>`, `<circle>`, `<ellipse>` or `<path>` elements, including arcs and Bézier curves. Writers should keep curves as curves rather than flattening them, because tools use the true curve.
+
+### 2.2 How readers classify elements
+
+Real files carry more than cut lines: labels, guides, scale bars and notes. A reader decides what is a cut line from each element's computed style, after resolving presentation attributes, the `style` attribute, `<style>` sheets, inheritance and `<use>` references:
+
+- **Cut line:** a stroked shape whose stroke colour is black-ish (each of the red, green and blue channels at 20% or less) and is not dashed (no `stroke-dasharray`, or `none`).
+- **Not a cut line:** any stroke in grey or another colour, any dashed stroke, all text, and anything hidden by `display:none`, `visibility:hidden` or `stroke:none`.
+- **Filled shapes** with no stroke are not cut lines. A shape drawn as a filled outline of a line, as some programs export strokes, is not a cut line either, because its centre line is ambiguous. Readers should report such shapes so the author can redraw them.
+
+Readers must list every element they ignore, with the reason, rather than dropping it silently. An element they can't interpret (a mask, a clip path, an embedded image, an unsupported CSS selector) is ignored and listed the same way.
+
+Stroke widths are measured in mm after all transforms. Under a non-uniform scale, a stroke has a minimum and a maximum width.
+
+## 3. The board
+
+The board is the rectangle the pattern is cut into. Readers find it in this order and use the first that applies:
+
+1. A `<kns:board>` element in the metadata (see [The enriched level](#5-the-enriched-level)).
+2. An element marked `data-kns-role="board"`. Its bounding box, after transforms, is the board.
+3. For files that predate this format: the largest stroked rectangle whose stroke is not black and which contains most of the black cut-line geometry. Dashed rectangles are preferred. Shapes with a fill and no stroke, such as a white background, never count.
+4. Otherwise, the canvas itself: the `viewBox` rectangle. This is the normal case for a lines-only file, where the canvas is the board.
+
+Writers should mark the board explicitly when the canvas is larger than the board, for example to leave room for a title or a scale bar.
+
+Anything wholly outside the board is not part of the pattern and readers ignore it. Lines that cross the board edge are clipped to it. The board edge is itself a boundary of every region it touches.
+
+## 4. Regions
+
+A region is a closed area that takes one fabric. Formally, the regions are the bounded faces of the arrangement formed by the cut lines and the board edge, inside the board.
+
+To build the arrangement, readers clean up the small drawing errors every real file has. These are the default tolerances. Readers should let users change them and should report the values they used:
+
+| Step | Default |
+|---|---|
+| Merge line endpoints closer than | 0.1 mm |
+| Snap an endpoint onto a line it nearly touches (a T-junction) when closer than | 0.1 mm |
+| Flatten curves so the polyline stays within | 0.02 mm of the true curve |
+| Merge overlapping duplicate lines closer than | 0.05 mm |
+
+Then readers split lines where they cross and trace the faces. A line that ends without meeting another line does not close a region. It stays in the drawing as a dangling line.
+
+Readers should report how many endpoints they merged, snapped, split and dropped, so the author can see what was changed.
+
+## 5. The enriched level
+
+The enriched level adds one element, `<kns:pattern>`, inside the root SVG's `<metadata>` element. Its namespace is:
+
+```
+https://makyrie.com/ns/kinusaiga/1
+```
+
+The prefix `kns` is a convention. Readers must match on the namespace, not the prefix.
+
+The schema is [`schema/kns-1.xsd`](../schema/kns-1.xsd). It declares only `kns` elements, so validate the extracted `<kns:pattern>` element against it, not the whole SVG.
+
+### 5.1 Elements
+
+All lengths and coordinates are in mm, in the SVG's user coordinate system.
+
+`<kns:pattern version="1" units="mm">` is the root. `version` is the format version this file was written for, and `units` is always `mm`. It may contain, in this order:
+
+- `<kns:board x y width height>`: the board rectangle.
+- `<kns:fabrics>`, containing `<kns:fabric>` elements:
+  - `id` (required): an identifier, unique among fabrics.
+  - `name`: a human-readable name.
+  - `class`: a free-form grouping, such as `solid`, `print` or `metallic`.
+  - `L`, `a`, `b`: the fabric's colour in CIELAB.
+- `<kns:regions>`, containing `<kns:region>` elements:
+  - `id` (required): an identifier, unique among regions.
+  - `x`, `y` (required): the anchor, a point inside the region.
+  - `fabric`: the `id` of the fabric that goes in this region.
+  - `label`: a human-readable name.
+  - `tuck`: the order in which this region is tucked, starting at 1.
+- `<kns:edges>`, containing `<kns:edge>` elements:
+  - `a`, `b` (required): the ids of the two regions that share the edge.
+  - `x`, `y` (required): a point on or near the shared boundary.
+  - `tag`: how the fabrics on the two sides relate. `same` means the same fabric, `related` means related fabrics, such as two shades of one colour, and `distinct` means unrelated fabrics. An edge with no tag is `distinct`.
+
+Every element may carry extra attributes from any namespace, and `<kns:pattern>` may contain extra elements from other namespaces. Readers must keep what they don't understand when they rewrite a file.
+
+### 5.2 Anchors
+
+Writers should place each region's anchor at the point inside the region that is farthest from its edges (its pole of inaccessibility). That keeps the anchor inside the region when a nearby line is nudged or a small detail is added.
+
+## 6. Matching metadata to the drawing
+
+Readers always rebuild regions from the lines first, then attach the metadata:
+
+- **Regions.** A region entry binds to the region that contains its anchor point.
+- **Edges.** An edge entry binds to the part of the boundary between regions `a` and `b` that is nearest its point, if that part is within 1 mm of the point.
+- **Board.** `<kns:board>` sets the board, as in [The board](#3-the-board).
+
+Metadata that doesn't match the drawing produces warnings, never errors. The drawing wins. Readers must warn when:
+
+- an anchor lies outside the board or on a line;
+- two region entries bind to the same region;
+- a region entry refers to a fabric id that doesn't exist;
+- an edge entry names regions that don't share a boundary, or its point is more than 1 mm from their shared boundary;
+- an attribute has a value outside its allowed set, such as an unknown edge tag. The reader then ignores that value: an edge with an unknown tag is treated as untagged (`distinct`);
+- a required attribute is missing. A region with no anchor is dropped, and the warning names its id.
+
+Regions with no metadata entry are simply unassigned. That is not an error.
+
+## 7. Versioning
+
+The namespace URI carries the major version (`/1`). The `version` attribute carries the format version the file was written for.
+
+- A reader for version 1 that meets a higher `version` in the same namespace should read the elements and attributes it knows, keep the rest, and warn once that the file is newer than it supports.
+- Version 1 files are valid against `kns-1.xsd`. Files written for a later version may not be.
+- A change that would make existing readers misread a file gets a new namespace URI.
+
+## 8. Pitfalls
+
+**`vector-effect="non-scaling-stroke"`.** This makes a stroke keep its on-screen width as the view is zoomed or the file is scaled, so its width in mm depends on how the file is displayed. It must not be used on cut lines. Write the stroke width in mm and let it scale.
+
+**Pixel units.** See [Units and size](#1-units-and-size). Exporting at the wrong density scales the whole pattern, and the error is easy to miss on screen.
+
+**Strokes outlined as fills.** Some export settings turn every stroke into a thin filled shape. The file still looks right, but it no longer holds cut lines. Export strokes as strokes.
+
+**Duplicate shared edges.** Two shapes that touch both draw their shared side, so that groove would be cut twice. Draw each line once.
+
+**Signed files.** Some files carry a content-provenance signature, such as a C2PA manifest, that covers the exact bytes of the file. Adding or changing `<kns:pattern>` changes those bytes, so enriching a signed file invalidates its signature. Keep the signed original if the signature matters.
+
+## 9. Examples
+
+### 9.1 Lines-only
+
+A 120 mm square board, with two crossing diagonals and a circle. The canvas is the board.
+
+```svg
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="120mm" height="120mm" viewBox="0 0 120 120">
+  <g stroke="#000" stroke-width="0.3" fill="none">
+    <line x1="0" y1="0" x2="120" y2="120"/>
+    <line x1="0" y1="120" x2="120" y2="0"/>
+    <circle cx="60" cy="30" r="15"/>
+  </g>
+</svg>
+```
+
+The two diagonals divide the board into four triangles. The circle lies wholly inside the top triangle, so it adds a fifth region there, and the top triangle becomes the area around the circle.
+
+### 9.2 Lines-only with a marked board
+
+A canvas with room for a title, where the board is marked explicitly:
+
+```svg
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="140mm" height="150mm" viewBox="0 0 140 150">
+  <rect data-kns-role="board" x="10" y="10" width="120" height="120"
+        fill="none" stroke="#888" stroke-width="0.3" stroke-dasharray="2 1"/>
+  <g transform="translate(10,10)" stroke="#000" stroke-width="0.3" fill="none">
+    <line x1="60" y1="0" x2="60" y2="120"/>
+    <line x1="0" y1="60" x2="120" y2="60"/>
+  </g>
+  <text x="10" y="142" font-size="6" fill="#888">Four squares</text>
+</svg>
+```
+
+The dashed grey rectangle and the text are not cut lines. The two black lines divide the board into four squares.
+
+### 9.3 Enriched
+
+The four-squares pattern, with fabrics, regions and edge tags:
+
+```svg
+<svg xmlns="http://www.w3.org/2000/svg"
+     xmlns:kns="https://makyrie.com/ns/kinusaiga/1"
+     width="120mm" height="120mm" viewBox="0 0 120 120">
+  <metadata>
+    <kns:pattern version="1" units="mm">
+      <kns:board x="0" y="0" width="120" height="120"/>
+      <kns:fabrics>
+        <kns:fabric id="indigo" name="Indigo cotton" class="solid" L="28" a="12" b="-38"/>
+        <kns:fabric id="sky" name="Sky cotton" class="solid" L="72" a="-4" b="-22"/>
+        <kns:fabric id="gold" name="Gold brocade" class="print" L="70" a="6" b="58"/>
+      </kns:fabrics>
+      <kns:regions>
+        <kns:region id="nw" x="30" y="30" fabric="indigo" tuck="1"/>
+        <kns:region id="ne" x="90" y="30" fabric="sky" tuck="2"/>
+        <kns:region id="sw" x="30" y="90" fabric="sky" tuck="3"/>
+        <kns:region id="se" x="90" y="90" fabric="gold" label="Corner" tuck="4"/>
+      </kns:regions>
+      <kns:edges>
+        <kns:edge a="nw" b="ne" x="60" y="30" tag="related"/>
+        <kns:edge a="ne" b="se" x="90" y="60" tag="distinct"/>
+      </kns:edges>
+    </kns:pattern>
+  </metadata>
+  <g stroke="#000" stroke-width="0.3" fill="none">
+    <line x1="60" y1="0" x2="60" y2="120"/>
+    <line x1="0" y1="60" x2="120" y2="60"/>
+  </g>
+</svg>
+```
+
+## 10. Licence
+
+This specification, the schema in `schema/` and the fixtures in `fixtures/` and `conformance/` are dedicated to the public domain under [CC0 1.0](../LICENSE-CC0). The reader/writer code in `src/` is licensed under [Apache-2.0](../LICENSE).

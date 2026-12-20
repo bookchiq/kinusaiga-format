@@ -1,0 +1,39 @@
+{
+  "name": "@makyrie/kinusaiga-format",
+  "version": "0.1.0",
+  "description": "Open SVG file format for kinusaiga patterns: spec, schema, conformance fixtures and a metadata reader/writer.",
+  "license": "Apache-2.0 AND CC0-1.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "docs",
+    "schema",
+    "fixtures",
+    "conformance",
+    "LICENSE",
+    "LICENSE-CC0"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "check:imports": "node scripts/check-imports.mjs",
+    "test": "pnpm run check:imports && vitest run",
+    "prepare": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@xmldom/xmldom": "0.9.12"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  },
+  "packageManager": "pnpm@10.30.3"
+}

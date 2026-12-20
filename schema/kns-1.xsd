@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Kinusaiga pattern metadata, version 1.
+
+  This schema describes the <kns:pattern> element that an enriched pattern
+  file carries inside its SVG <metadata> element. It declares only kns
+  elements: validate the extracted <kns:pattern> element against it, not the
+  whole SVG file.
+
+  Every element accepts extra attributes from any namespace, and <kns:pattern>
+  accepts extra child elements from other namespaces, so tools can add their
+  own data without breaking validation. Readers keep what they don't know.
+
+  Dedicated to the public domain under CC0 1.0. See LICENSE-CC0.
+-->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns:kns="https://makyrie.com/ns/kinusaiga/1"
+           targetNamespace="https://makyrie.com/ns/kinusaiga/1"
+           elementFormDefault="qualified"
+           attributeFormDefault="unqualified">
+
+  <xs:element name="pattern" type="kns:PatternType"/>
+
+  <xs:complexType name="PatternType">
+    <xs:sequence>
+      <xs:element name="board" type="kns:BoardType" minOccurs="0"/>
+      <xs:element name="fabrics" type="kns:FabricsType" minOccurs="0"/>
+      <xs:element name="regions" type="kns:RegionsType" minOccurs="0"/>
+      <xs:element name="edges" type="kns:EdgesType" minOccurs="0"/>
+      <xs:any namespace="##other" processContents="lax" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+    <xs:attribute name="version" type="xs:positiveInteger" use="required"/>
+    <xs:attribute name="units" use="required">
+      <xs:simpleType>
+        <xs:restriction base="xs:token">
+          <xs:enumeration value="mm"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
+    <xs:anyAttribute namespace="##any" processContents="lax"/>
+  </xs:complexType>
+
+  <!-- The board outline, in mm in the SVG's user coordinates. -->
+  <xs:complexType name="BoardType">
+    <xs:attribute name="x" type="xs:decimal" use="required"/>
+    <xs:attribute name="y" type="xs:decimal" use="required"/>
+    <xs:attribute name="width" type="kns:PositiveLength" use="required"/>
+    <xs:attribute name="height" type="kns:PositiveLength" use="required"/>
+    <xs:anyAttribute namespace="##any" processContents="lax"/>
+  </xs:complexType>
+
+  <xs:complexType name="FabricsType">
+    <xs:sequence>
+      <xs:element name="fabric" type="kns:FabricType" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+    <xs:anyAttribute namespace="##any" processContents="lax"/>
+  </xs:complexType>
+
+  <!-- A fabric. class is a free-form grouping such as "solid" or "print".
+       L, a and b are CIELAB colour coordinates. -->
+  <xs:complexType name="FabricType">
+    <xs:attribute name="id" type="xs:token" use="required"/>
+    <xs:attribute name="name" type="xs:string"/>
+    <xs:attribute name="class" type="xs:token"/>
+    <xs:attribute name="L" type="xs:decimal"/>
+    <xs:attribute name="a" type="xs:decimal"/>
+    <xs:attribute name="b" type="xs:decimal"/>
+    <xs:anyAttribute namespace="##any" processContents="lax"/>
+  </xs:complexType>
+
+  <xs:complexType name="RegionsType">
+    <xs:sequence>
+      <xs:element name="region" type="kns:RegionType" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+    <xs:anyAttribute namespace="##any" processContents="lax"/>
+  </xs:complexType>
+
+  <!-- A region is identified by an anchor point (x, y) inside it, never by a
+       stored shape. fabric refers to a fabric id. tuck is the order in which
+       the region's fabric is tucked, starting at 1. -->
+  <xs:complexType name="RegionType">
+    <xs:attribute name="id" type="xs:token" use="required"/>
+    <xs:attribute name="x" type="xs:decimal" use="required"/>
+    <xs:attribute name="y" type="xs:decimal" use="required"/>
+    <xs:attribute name="fabric" type="xs:token"/>
+    <xs:attribute name="label" type="xs:string"/>
+    <xs:attribute name="tuck" type="xs:positiveInteger"/>
+    <xs:anyAttribute namespace="##any" processContents="lax"/>
+  </xs:complexType>
+
+  <xs:complexType name="EdgesType">
+    <xs:sequence>
+      <xs:element name="edge" type="kns:EdgeType" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+    <xs:anyAttribute namespace="##any" processContents="lax"/>
+  </xs:complexType>
+
+  <!-- A tag on the boundary shared by regions a and b. (x, y) is a point on
+       or near that boundary. -->
+  <xs:complexType name="EdgeType">
+    <xs:attribute name="a" type="xs:token" use="required"/>
+    <xs:attribute name="b" type="xs:token" use="required"/>
+    <xs:attribute name="x" type="xs:decimal" use="required"/>
+    <xs:attribute name="y" type="xs:decimal" use="required"/>
+    <xs:attribute name="tag" type="kns:EdgeTag" default="distinct"/>
+    <xs:anyAttribute namespace="##any" processContents="lax"/>
+  </xs:complexType>
+
+  <xs:simpleType name="EdgeTag">
+    <xs:restriction base="xs:token">
+      <xs:enumeration value="same"/>
+      <xs:enumeration value="related"/>
+      <xs:enumeration value="distinct"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="PositiveLength">
+    <xs:restriction base="xs:decimal">
+      <xs:minExclusive value="0"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+</xs:schema>
