@@ -32,6 +32,7 @@ const enriched = writePattern(svgText, {
   fabrics: [{ id: "indigo", name: "Indigo cotton" }],
   regions: [{ id: "nw", x: 30, y: 30, fabric: "indigo" }],
   edges: [],
+  foreign: [],
 });
 ```
 
