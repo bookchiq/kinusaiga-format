@@ -2,10 +2,14 @@ import { DOMParser, onErrorStopParsing, type Document } from "@xmldom/xmldom";
 
 export const KNS_NAMESPACE = "https://makyrie.com/ns/kinusaiga/1";
 export const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
+export const XML_NAMESPACE = "http://www.w3.org/XML/1998/namespace";
 
 export function parseXml(text: string): Document {
+  // A byte-order mark is not part of the XML text, but the parser rejects it.
+  // Only the parser input is trimmed: the scanner and the writer keep the
+  // original text, so the mark survives a rewrite.
   const parser = new DOMParser({ onError: onErrorStopParsing });
-  return parser.parseFromString(text, "image/svg+xml");
+  return parser.parseFromString(text.startsWith("\uFEFF") ? text.slice(1) : text, "image/svg+xml");
 }
 
 /**
@@ -30,11 +34,49 @@ export interface ScannedElement {
   parent: number;
   /** Attribute names as written, with their raw (still escaped) values. */
   attributes: Array<{ name: string; value: string }>;
-  /** Namespace declarations in scope on this element, keyed by prefix ("" is the default). */
-  scope: Map<string, string>;
+  /**
+   * Only the namespace declarations this element makes itself, with their
+   * values decoded. Keeping one scope per element would cost memory
+   * proportional to the square of the nesting depth; a lookup walks up the
+   * parent links instead.
+   */
+  declarations: Array<{ prefix: string; uri: string }>;
+  /** The default namespace in force on this element, resolved once during the scan. */
+  defaultNamespace: string | null;
 }
 
 const ATTRIBUTE = /\s+([^\s=/>]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/y;
+
+const PREDEFINED_ENTITIES: Record<string, string> = { lt: "<", gt: ">", amp: "&", quot: '"', apos: "'" };
+
+/**
+ * Turns the raw text of an attribute value into the value a DOM reader sees:
+ * line breaks and tabs become spaces, then entity and character references
+ * are decoded. The DOM reader and the scanner must agree on a namespace URI,
+ * or they can pick different elements as the pattern.
+ */
+export function decodeAttributeValue(raw: string): string {
+  return raw
+    .replace(/\r\n?/g, "\n")
+    .replace(/[\t\n]/g, " ")
+    .replace(/&(?:#x([0-9a-fA-F]+)|#([0-9]+)|(lt|gt|amp|quot|apos));/g, (match, hex?: string, dec?: string, name?: string) => {
+      if (name !== undefined) return PREDEFINED_ENTITIES[name]!;
+      const code = hex !== undefined ? parseInt(hex, 16) : parseInt(dec!, 10);
+      return code > 0x10ffff ? match : String.fromCodePoint(code);
+    });
+}
+
+/** Escapes a value for use inside a double-quoted attribute. */
+export function escapeAttribute(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/\t/g, "&#9;")
+    .replace(/\n/g, "&#10;")
+    .replace(/\r/g, "&#13;");
+}
 
 /**
  * Lists every element in already-verified well-formed XML text, in document
@@ -89,16 +131,23 @@ export function scanElements(text: string): ScannedElement[] {
       const selfClosing = text[at] === "/";
       const startTagEnd = at + (selfClosing ? 2 : 1);
       const parent = open.length > 0 ? open[open.length - 1]! : -1;
-      const scope = new Map(parent >= 0 ? elements[parent]!.scope : []);
+      const declarations: Array<{ prefix: string; uri: string }> = [];
+      // A file with no default namespace of its own is read as SVG, as the
+      // DOM reader does, so the root's scope starts with that default.
+      let defaultNamespace: string | null = parent >= 0 ? elements[parent]!.defaultNamespace : SVG_NAMESPACE;
       for (const attr of attributes) {
-        if (attr.name === "xmlns") scope.set("", attr.value);
-        else if (attr.name.startsWith("xmlns:")) scope.set(attr.name.slice(6), attr.value);
+        if (attr.name === "xmlns") {
+          const uri = decodeAttributeValue(attr.value);
+          declarations.push({ prefix: "", uri });
+          defaultNamespace = uri === "" ? null : uri;
+        } else if (attr.name.startsWith("xmlns:")) {
+          declarations.push({ prefix: attr.name.slice(6), uri: decodeAttributeValue(attr.value) });
+        }
       }
-      const namespace = scope.get(prefixOf(name)) ?? null;
       const index = elements.length;
-      elements.push({
+      const element: ScannedElement = {
         name,
-        namespace,
+        namespace: null,
         start: lt,
         startTagEnd,
         closeStart: startTagEnd,
@@ -106,13 +155,38 @@ export function scanElements(text: string): ScannedElement[] {
         selfClosing,
         parent,
         attributes,
-        scope,
-      });
+        declarations,
+        defaultNamespace,
+      };
+      elements.push(element);
+      const prefix = prefixOf(name);
+      element.namespace = prefix === "" ? defaultNamespace : (resolvePrefix(elements, index, prefix)?.uri ?? null);
       if (!selfClosing) open.push(index);
       pos = startTagEnd;
     }
   }
   return elements;
+}
+
+/**
+ * Finds the namespace a prefix means on an element by walking up the parents.
+ * `declaredAt` is the index of the element that declares it, or -1 when the
+ * meaning is built in (the `xml` prefix, or the default SVG namespace of a file
+ * that declares no default). Returns undefined for a prefix that is never bound.
+ */
+export function resolvePrefix(
+  elements: ScannedElement[],
+  index: number,
+  prefix: string,
+): { uri: string | null; declaredAt: number } | undefined {
+  for (let i = index; i >= 0; i = elements[i]!.parent) {
+    for (const d of elements[i]!.declarations) {
+      if (d.prefix === prefix) return { uri: d.uri === "" ? null : d.uri, declaredAt: i };
+    }
+  }
+  if (prefix === "") return { uri: SVG_NAMESPACE, declaredAt: -1 };
+  if (prefix === "xml") return { uri: XML_NAMESPACE, declaredAt: -1 };
+  return undefined;
 }
 
 export function localName(qualifiedName: string): string {

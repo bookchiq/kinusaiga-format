@@ -1,8 +1,19 @@
 import type { Element } from "@xmldom/xmldom";
-import { findMetadata, KNS_NAMESPACE, parseXml, prefixOf, SVG_NAMESPACE, scanElements, type ScannedElement } from "./scan.js";
+import {
+  escapeAttribute,
+  KNS_NAMESPACE,
+  localName,
+  parseXml,
+  prefixOf,
+  resolvePrefix,
+  SVG_NAMESPACE,
+  scanElements,
+  type ScannedElement,
+} from "./scan.js";
 import { EDGE_TAGS } from "./types.js";
 import type {
   Board,
+  ContainerExtras,
   EdgeTag,
   EdgeTagValue,
   ExtraAttribute,
@@ -16,18 +27,91 @@ import type {
 /** The newest format version this library understands. */
 const SUPPORTED_VERSION = 1;
 
+/** The lexical form of xs:decimal. `Number()` alone also accepts "0x10", "1e3", "Infinity" and the like. */
+const DECIMAL = /^[+-]?(\d+(\.\d*)?|\.\d+)$/;
+
 function isEdgeTag(value: string): value is EdgeTagValue {
   return (EDGE_TAGS as readonly string[]).includes(value);
 }
 
-function childElements(parent: Element, name: string): Element[] {
-  const found: Element[] = [];
-  for (let node = parent.firstChild; node; node = node.nextSibling) {
-    if (node.nodeType === 1 && node.namespaceURI === KNS_NAMESPACE && node.localName === name) {
-      found.push(node as Element);
-    }
+/** Parses an xs:decimal, ignoring XML whitespace around it. Undefined when it isn't one. */
+function parseDecimal(raw: string): number | undefined {
+  const trimmed = raw.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, "");
+  if (!DECIMAL.test(trimmed)) return undefined;
+  const value = Number(trimmed);
+  return Number.isFinite(value) ? value : undefined;
+}
+
+/** A DOM element paired with the same element in the scan, so unmodelled XML can be copied as raw text. */
+interface Node {
+  el: Element;
+  index: number;
+}
+
+class Tree {
+  private readonly children: number[][];
+
+  constructor(
+    private readonly text: string,
+    private readonly elements: ScannedElement[],
+  ) {
+    this.children = elements.map(() => []);
+    elements.forEach((e, i) => {
+      if (e.parent >= 0) this.children[e.parent]!.push(i);
+    });
   }
-  return found;
+
+  /** The element children of a node, paired with their scan entries. */
+  kids(node: Node): Node[] {
+    const scanned = this.children[node.index]!;
+    const out: Node[] = [];
+    for (let c = node.el.firstChild; c; c = c.nextSibling) {
+      if (c.nodeType !== 1) continue;
+      const index = scanned[out.length];
+      if (index === undefined) throw new Error("The XML parser and the scanner disagree about the file's structure.");
+      out.push({ el: c as Element, index });
+    }
+    if (out.length !== scanned.length) throw new Error("The XML parser and the scanner disagree about the file's structure.");
+    return out;
+  }
+
+  /**
+   * Raw text of an element the library does not model. Namespace declarations
+   * that sit on ancestors and that anything inside the element uses are
+   * declared on the element itself, so the text still resolves once moved
+   * into another file.
+   */
+  foreignText(node: Node): string {
+    const outer = this.elements[node.index]!;
+    const needed = new Map<string, string | null>();
+    for (let i = node.index; i < this.elements.length && this.elements[i]!.start < outer.end; i++) {
+      const element = this.elements[i]!;
+      const prefixes = new Set<string>([prefixOf(element.name)]);
+      for (const attr of element.attributes) {
+        const colon = attr.name.indexOf(":");
+        if (colon <= 0) continue;
+        const prefix = attr.name.slice(0, colon);
+        if (prefix !== "xmlns" && prefix !== "xml") prefixes.add(prefix);
+      }
+      for (const prefix of prefixes) {
+        if (needed.has(prefix)) continue;
+        const resolved = resolvePrefix(this.elements, i, prefix);
+        // A declaration on the outermost element or inside it travels with the text.
+        if (resolved && resolved.declaredAt < node.index) needed.set(prefix, resolved.uri);
+      }
+    }
+    let declarations = "";
+    for (const [prefix, uri] of needed) {
+      declarations += ` ${prefix === "" ? "xmlns" : `xmlns:${prefix}`}="${escapeAttribute(uri ?? "")}"`;
+    }
+    const raw = this.text.slice(outer.start, outer.end);
+    const insertAt = 1 + outer.name.length;
+    return raw.slice(0, insertAt) + declarations + raw.slice(insertAt);
+  }
+}
+
+function isKns(node: Node, name: string): boolean {
+  return node.el.namespaceURI === KNS_NAMESPACE && node.el.localName === name;
 }
 
 function extraAttributes(element: Element, known: readonly string[]): ExtraAttribute[] | undefined {
@@ -41,33 +125,10 @@ function extraAttributes(element: Element, known: readonly string[]): ExtraAttri
   return extra.length > 0 ? extra : undefined;
 }
 
-/**
- * Raw text of a foreign child element. Namespace declarations that sat on
- * ancestors and that the element's own name or attributes use are copied onto
- * it, so it still resolves once moved into another file.
- */
-function foreignText(text: string, element: ScannedElement): string {
-  const prefixes = new Set<string>();
-  prefixes.add(prefixOf(element.name));
-  for (const attr of element.attributes) {
-    const c = attr.name.indexOf(":");
-    if (c > 0 && !attr.name.startsWith("xmlns:") && !attr.name.startsWith("xml:")) prefixes.add(attr.name.slice(0, c));
-  }
-  let declarations = "";
-  for (const prefix of prefixes) {
-    const declared = element.attributes.some((a) => a.name === (prefix === "" ? "xmlns" : `xmlns:${prefix}`));
-    const uri = element.scope.get(prefix);
-    if (!declared && uri !== undefined) {
-      declarations += ` ${prefix === "" ? "xmlns" : `xmlns:${prefix}`}="${uri}"`;
-    }
-  }
-  const raw = text.slice(element.start, element.end);
-  const insertAt = 1 + element.name.length;
-  return raw.slice(0, insertAt) + declarations + raw.slice(insertAt);
-}
-
 class Reader {
   readonly warnings: Warning[] = [];
+
+  constructor(private readonly tree: Tree) {}
 
   warn(code: Warning["code"], message: string, id?: string): void {
     this.warnings.push(id === undefined ? { code, message } : { code, message, id });
@@ -76,8 +137,8 @@ class Reader {
   number(element: Element, name: string, where: string, id?: string): number | undefined {
     const raw = element.getAttribute(name);
     if (raw === null || element.getAttributeNode(name)?.namespaceURI) return undefined;
-    const value = raw.trim() === "" ? Number.NaN : Number(raw);
-    if (!Number.isFinite(value)) {
+    const value = parseDecimal(raw);
+    if (value === undefined) {
       this.warn("invalid-value", `${where} has a non-numeric ${name}: "${raw}".`, id);
       return undefined;
     }
@@ -88,6 +149,41 @@ class Reader {
     const attr = element.getAttributeNode(name);
     return attr && !attr.namespaceURI ? attr.value : undefined;
   }
+
+  /** The unmodelled child elements of a node: all of them, or all but the named kns child. */
+  foreignKids(node: Node, modelled?: string): string[] | undefined {
+    const out: string[] = [];
+    for (const kid of this.tree.kids(node)) {
+      if (modelled !== undefined && isKns(kid, modelled)) continue;
+      out.push(this.tree.foreignText(kid));
+    }
+    return out.length > 0 ? out : undefined;
+  }
+
+  /**
+   * Gathers what the containers of one kind carry beyond their entries. When
+   * a file repeats a container, an attribute that an earlier one already has
+   * is kept once, first value wins.
+   */
+  container(nodes: Node[], entry: string): ContainerExtras | undefined {
+    const extra: ExtraAttribute[] = [];
+    const seen = new Set<string>();
+    const foreign: string[] = [];
+    for (const node of nodes) {
+      for (const attr of extraAttributes(node.el, []) ?? []) {
+        const key = `${attr.namespace ?? ""}\u0000${localName(attr.name)}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        extra.push(attr);
+      }
+      foreign.push(...(this.foreignKids(node, entry) ?? []));
+    }
+    if (extra.length === 0 && foreign.length === 0) return undefined;
+    const out: ContainerExtras = {};
+    if (extra.length > 0) out.extra = extra;
+    if (foreign.length > 0) out.foreign = foreign;
+    return out;
+  }
 }
 
 /**
@@ -97,25 +193,28 @@ class Reader {
 export function readPattern(svgText: string): ReadResult {
   const doc = parseXml(svgText);
   const root = doc.documentElement;
-  let patternElement: Element | undefined;
-  if (root) {
-    for (let node = root.firstChild; node; node = node.nextSibling) {
-      if (node.nodeType === 1 && node.namespaceURI === SVG_NAMESPACE && node.localName === "metadata") {
-        patternElement = childElements(node as Element, "pattern")[0];
-        break;
-      }
+  if (!root) return { pattern: null, warnings: [] };
+
+  const tree = new Tree(svgText, scanElements(svgText));
+  let patternNode: Node | undefined;
+  for (const child of tree.kids({ el: root, index: 0 })) {
+    if (child.el.namespaceURI === SVG_NAMESPACE && child.el.localName === "metadata") {
+      patternNode = tree.kids(child).find((k) => isKns(k, "pattern"));
+      break;
     }
   }
-  if (!patternElement) return { pattern: null, warnings: [] };
+  if (!patternNode) return { pattern: null, warnings: [] };
 
-  const r = new Reader();
-  const el = patternElement;
+  const r = new Reader(tree);
+  const el = patternNode.el;
 
   const versionRaw = r.string(el, "version");
-  let version = Number(versionRaw);
-  if (versionRaw === undefined || !Number.isInteger(version) || version < 1) {
+  let version = SUPPORTED_VERSION;
+  const parsedVersion = versionRaw === undefined ? undefined : parseDecimal(versionRaw);
+  if (parsedVersion === undefined || !Number.isSafeInteger(parsedVersion) || parsedVersion < 1) {
     r.warn("invalid-value", `The pattern's version is missing or not a positive whole number: "${versionRaw ?? ""}".`);
-    version = SUPPORTED_VERSION;
+  } else {
+    version = parsedVersion;
   }
   if (version > SUPPORTED_VERSION) {
     r.warn("newer-version", `The file is version ${version}; this reader supports version ${SUPPORTED_VERSION}.`);
@@ -126,28 +225,49 @@ export function readPattern(svgText: string): ReadResult {
   }
 
   const pattern: Pattern = { version, units: "mm", fabrics: [], regions: [], edges: [], foreign: [] };
+  // Kept as written so that rewriting the file does not quietly turn "px" into "mm".
+  if (units !== undefined && units !== "mm") pattern.rawUnits = units;
   const extra = extraAttributes(el, ["version", "units"]);
   if (extra) pattern.extra = extra;
 
-  const boardElement = childElements(el, "board")[0];
-  if (boardElement) {
+  // Everything under the pattern that is not the first board or a container
+  // goes to `foreign`, including kns elements a newer version added.
+  let boardNode: Node | undefined;
+  const fabricsNodes: Node[] = [];
+  const regionsNodes: Node[] = [];
+  const edgesNodes: Node[] = [];
+  for (const kid of tree.kids(patternNode)) {
+    if (isKns(kid, "board") && !boardNode) boardNode = kid;
+    else if (isKns(kid, "fabrics")) fabricsNodes.push(kid);
+    else if (isKns(kid, "regions")) regionsNodes.push(kid);
+    else if (isKns(kid, "edges")) edgesNodes.push(kid);
+    else pattern.foreign.push(tree.foreignText(kid));
+  }
+
+  if (boardNode) {
+    const boardElement = boardNode.el;
     const x = r.number(boardElement, "x", "The board");
     const y = r.number(boardElement, "y", "The board");
     const width = r.number(boardElement, "width", "The board");
     const height = r.number(boardElement, "height", "The board");
     if (x === undefined || y === undefined || width === undefined || height === undefined) {
       r.warn("missing-required", "The board is missing x, y, width or height, so it was dropped.");
+    } else if (width <= 0 || height <= 0) {
+      r.warn("invalid-value", "The board's width and height must be greater than zero, so it was dropped.");
     } else {
       const board: Board = { x, y, width, height };
       const boardExtra = extraAttributes(boardElement, ["x", "y", "width", "height"]);
       if (boardExtra) board.extra = boardExtra;
+      const boardForeign = r.foreignKids(boardNode);
+      if (boardForeign) board.foreign = boardForeign;
       pattern.board = board;
     }
   }
 
   const fabricIds = new Set<string>();
-  for (const container of childElements(el, "fabrics")) {
-    for (const f of childElements(container, "fabric")) {
+  for (const container of fabricsNodes) {
+    for (const fabricNode of tree.kids(container).filter((k) => isKns(k, "fabric"))) {
+      const f = fabricNode.el;
       const id = r.string(f, "id");
       if (id === undefined) {
         r.warn("missing-required", "A fabric has no id, so it was dropped.");
@@ -166,13 +286,16 @@ export function readPattern(svgText: string): ReadResult {
       }
       const fabricExtra = extraAttributes(f, ["id", "name", "class", "L", "a", "b"]);
       if (fabricExtra) fabric.extra = fabricExtra;
+      const fabricForeign = r.foreignKids(fabricNode);
+      if (fabricForeign) fabric.foreign = fabricForeign;
       pattern.fabrics.push(fabric);
     }
   }
 
   const regionIds = new Set<string>();
-  for (const container of childElements(el, "regions")) {
-    for (const re of childElements(container, "region")) {
+  for (const container of regionsNodes) {
+    for (const regionNode of tree.kids(container).filter((k) => isKns(k, "region"))) {
+      const re = regionNode.el;
       const id = r.string(re, "id");
       if (id === undefined) {
         r.warn("missing-required", "A region has no id, so it was dropped.");
@@ -197,15 +320,21 @@ export function readPattern(svgText: string): ReadResult {
       const label = r.string(re, "label");
       if (label !== undefined) region.label = label;
       const tuck = r.number(re, "tuck", `Region "${id}"`, id);
-      if (tuck !== undefined) region.tuck = tuck;
+      if (tuck !== undefined) {
+        if (Number.isSafeInteger(tuck) && tuck >= 1) region.tuck = tuck;
+        else r.warn("invalid-value", `Region "${id}" has a tuck that is not a whole number from 1: "${re.getAttribute("tuck")}".`, id);
+      }
       const regionExtra = extraAttributes(re, ["id", "x", "y", "fabric", "label", "tuck"]);
       if (regionExtra) region.extra = regionExtra;
+      const regionForeign = r.foreignKids(regionNode);
+      if (regionForeign) region.foreign = regionForeign;
       pattern.regions.push(region);
     }
   }
 
-  for (const container of childElements(el, "edges")) {
-    for (const ed of childElements(container, "edge")) {
+  for (const container of edgesNodes) {
+    for (const edgeNode of tree.kids(container).filter((k) => isKns(k, "edge"))) {
+      const ed = edgeNode.el;
       const a = r.string(ed, "a");
       const b = r.string(ed, "b");
       const x = r.number(ed, "x", "An edge");
@@ -216,27 +345,33 @@ export function readPattern(svgText: string): ReadResult {
       }
       const rawTag = r.string(ed, "tag");
       let tag: EdgeTagValue = "distinct";
+      let unknownTag: string | undefined;
       if (rawTag !== undefined) {
-        if (isEdgeTag(rawTag)) tag = rawTag;
-        else r.warn("invalid-value", `The edge between "${a}" and "${b}" has an unknown tag "${rawTag}"; it is treated as distinct.`);
+        if (isEdgeTag(rawTag)) {
+          tag = rawTag;
+        } else {
+          unknownTag = rawTag;
+          r.warn("invalid-value", `The edge between "${a}" and "${b}" has an unknown tag "${rawTag}"; it is treated as distinct.`);
+        }
       }
       const edge: EdgeTag = { a, b, x, y, tag };
+      if (unknownTag !== undefined) edge.rawTag = unknownTag;
       const edgeExtra = extraAttributes(ed, ["a", "b", "x", "y", "tag"]);
       if (edgeExtra) edge.extra = edgeExtra;
+      const edgeForeign = r.foreignKids(edgeNode);
+      if (edgeForeign) edge.foreign = edgeForeign;
       pattern.edges.push(edge);
     }
   }
 
-  const elements = scanElements(svgText);
-  const found = findMetadata(elements).pattern;
-  if (found) {
-    const patternIndex = elements.indexOf(found);
-    for (const child of elements) {
-      if (child.parent === patternIndex && child.namespace !== KNS_NAMESPACE) {
-        pattern.foreign.push(foreignText(svgText, child));
-      }
-    }
-  }
+  const containers: NonNullable<Pattern["containers"]> = {};
+  const fabricsExtras = r.container(fabricsNodes, "fabric");
+  if (fabricsExtras) containers.fabrics = fabricsExtras;
+  const regionsExtras = r.container(regionsNodes, "region");
+  if (regionsExtras) containers.regions = regionsExtras;
+  const edgesExtras = r.container(edgesNodes, "edge");
+  if (edgesExtras) containers.edges = edgesExtras;
+  if (Object.keys(containers).length > 0) pattern.containers = containers;
 
   return { pattern, warnings: r.warnings };
 }

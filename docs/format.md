@@ -101,7 +101,7 @@ The schema is [`schema/kns-1.xsd`](../schema/kns-1.xsd). It declares only `kns` 
 
 ### 5.1 Elements
 
-All lengths and coordinates are in mm, in the SVG's user coordinate system.
+All lengths and coordinates are in the SVG's user coordinate system: the root `viewBox`, before any element's `transform`. In a file written to this specification one user unit is one millimetre (see [Units and size](#1-units-and-size)), so they read directly in mm. That is what `units="mm"` declares.
 
 `<kns:pattern version="1" units="mm">` is the root. `version` is the format version this file was written for, and `units` is always `mm`. It may contain, in this order:
 
@@ -151,7 +151,7 @@ Metadata that doesn't match the drawing produces warnings, never errors. The dra
 | `missing-required` | A required attribute is missing. The entry is dropped. For a region with no anchor, the warning names its id. |
 | `newer-version` | The file's `version` is higher than the reader supports. |
 
-The first two and the edge codes need the rebuilt regions, so only a reader that rebuilds the drawing can raise them. A metadata-only reader raises the rest.
+The first three codes and the two edge codes need the rebuilt regions, so only a reader that rebuilds the drawing can raise them, including `edge-not-shared` for a region id that doesn't exist. A metadata-only reader raises the other five.
 
 Regions with no metadata entry are simply unassigned. That is not an error.
 

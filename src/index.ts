@@ -2,6 +2,7 @@ export { readPattern } from "./read.js";
 export { writePattern } from "./write.js";
 export type {
   Board,
+  ContainerExtras,
   EdgeTag,
   EdgeTagValue,
   ExtraAttribute,

@@ -1,11 +1,9 @@
 import { readdirSync, readFileSync } from "node:fs";
+import { builtinModules } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const NODE_BUILTINS = new Set([
-  "fs", "path", "child_process", "os", "url", "crypto", "stream", "buffer", "util",
-  "events", "http", "https", "net", "zlib", "process", "worker_threads",
-]);
+const NODE_BUILTINS = new Set(builtinModules);
 
 const SPECIFIER = /(?:\bfrom\s*|\bimport\s*\(?\s*)(["'])([^"']+)\1/g;
 

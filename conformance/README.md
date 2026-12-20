@@ -8,7 +8,7 @@ All lengths are in mm. Facts assume the default tolerances in section 4 of the [
 
 - `physicalSize`: `true` when the file's `width` and `height` carry a physical unit (`mm`, `cm`, `in`, `pt`, `pc`). `false` for `px` or no unit.
 - `refused`: present only when `physicalSize` is `false`, with the value `"no-physical-size"`. The importer refuses the file, and the file has no other facts.
-- `board`: the board rectangle, `{ "x", "y", "width", "height" }`, in mm in the file's user coordinates.
+- `board`: the board rectangle, `{ "x", "y", "width", "height" }`, in mm after converting the file's units. For the `units-cm`, `units-in` and `units-pt` fixtures these differ from the `viewBox` numbers.
 - `boardSource`: how the board was found, one of `"metadata"` (a `<kns:board>` element), `"marked"` (an element with `data-kns-role="board"`), `"legacy-rect"` (a stroked, non-black rectangle) or `"canvas"` (the `viewBox`).
 - `regions`: the number of regions: bounded faces of the arrangement of cut lines and board edge, inside the board, after the default tolerances.
 - `junctions`: an object keyed by line count, as a string (`"3"`, `"4"`), whose value is the number of points where that many line ends meet. Only points where three or more line ends meet are listed. Board-edge segments count as lines, so a line that ends on the board edge makes a 3-line junction. Lines that cross are split at the crossing first, so a crossing of two lines is a 4-line junction. Points where exactly two line ends meet, such as bends and board corners, are not listed. An empty object means there are none.

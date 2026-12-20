@@ -58,7 +58,7 @@ python3 scripts/make_conformance.py --check
 
 | What | Licence |
 |---|---|
-| The specification (`docs/`), the schema (`schema/`), the fixtures (`fixtures/`, `conformance/`) and the fixture generator (`scripts/`) | [CC0 1.0](LICENSE-CC0), public domain dedication |
-| The reader/writer library (`src/`, `test/`) | [Apache-2.0](LICENSE) |
+| The specification (`docs/`), the schema (`schema/`), the fixtures (`fixtures/`, `conformance/`) and the fixture generator (`scripts/make_conformance.py`) | [CC0 1.0](LICENSE-CC0), public domain dedication |
+| The reader/writer library (`src/`, `test/`), the import check (`scripts/check-imports.mjs`) and the build configuration (`package.json`, `tsconfig.json`, `vitest.config.ts`) | [Apache-2.0](LICENSE) |
 
 You can implement the format in any tool, open or closed, with no conditions.

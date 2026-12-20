@@ -10,7 +10,12 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
-    }
+    },
+    "./schema/*": "./schema/*",
+    "./fixtures/*": "./fixtures/*",
+    "./conformance/*": "./conformance/*",
+    "./docs/*": "./docs/*",
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",
