@@ -8,6 +8,10 @@ function patternXml(inner: string, attrs = ""): string {
   return `<kns:pattern xmlns:kns="https://makyrie.com/ns/kinusaiga/1" version="1" units="mm"${attrs}>${inner}</kns:pattern>`;
 }
 
+function fabricXml(colour: string): string {
+  return patternXml(`<kns:fabrics><kns:fabric id="f1" ${colour}/></kns:fabrics>`);
+}
+
 describe("kns-1.xsd", () => {
   it("validates the metadata in every enriched example in the spec", () => {
     const patterns = svgBlocks(spec).flatMap(extractPatterns);
@@ -54,4 +58,19 @@ describe("kns-1.xsd", () => {
     const xml = patternXml("").replace('units="mm"', 'units="px"');
     expect(validate(xml).valid).toBe(false);
   });
+
+  it.each(['L="28"', 'L="-0.1"', 'L="1.01"', 'C="-0.1"', 'h="360"', 'h="-1"'])(
+    "rejects a fabric colour outside its OKLCH range: %s",
+    (colour) => {
+      expect(validate(fabricXml(colour)).valid).toBe(false);
+    },
+  );
+
+  it.each(['L="0" C="0" h="0"', 'L="1" C="0.4" h="359.9"'])(
+    "accepts a fabric colour at the edges of its OKLCH range: %s",
+    (colour) => {
+      const result = validate(fabricXml(colour));
+      expect(result.valid, result.output).toBe(true);
+    },
+  );
 });

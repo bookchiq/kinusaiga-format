@@ -21,12 +21,12 @@ export interface Fabric {
   id: string;
   name?: string;
   class?: string;
-  /** CIELAB lightness. */
+  /** OKLCH lightness, from 0 (black) to 1 (white). */
   L?: number;
-  /** CIELAB green-red axis. */
-  a?: number;
-  /** CIELAB blue-yellow axis. */
-  b?: number;
+  /** OKLCH chroma, 0 or more. 0 is a neutral grey. */
+  C?: number;
+  /** OKLCH hue angle in degrees, from 0 up to but not including 360. Meaningless when C is 0. */
+  h?: number;
   extra?: ExtraAttribute[];
   /** Child elements the reader did not recognise, as XML text, kept so they survive a rewrite. */
   foreign?: string[];
