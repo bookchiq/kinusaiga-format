@@ -57,16 +57,37 @@
   </xs:complexType>
 
   <!-- A fabric. class is a free-form grouping such as "solid" or "print".
-       L, a and b are CIELAB colour coordinates. -->
+       L, C and h are the fabric's colour in OKLCH: lightness from 0 to 1,
+       chroma of 0 or more, and hue in degrees from 0 up to 360. -->
   <xs:complexType name="FabricType">
     <xs:attribute name="id" type="xs:token" use="required"/>
     <xs:attribute name="name" type="xs:string"/>
     <xs:attribute name="class" type="xs:token"/>
-    <xs:attribute name="L" type="xs:decimal"/>
-    <xs:attribute name="a" type="xs:decimal"/>
-    <xs:attribute name="b" type="xs:decimal"/>
+    <xs:attribute name="L" type="kns:LightnessType"/>
+    <xs:attribute name="C" type="kns:ChromaType"/>
+    <xs:attribute name="h" type="kns:HueType"/>
     <xs:anyAttribute namespace="##any" processContents="lax"/>
   </xs:complexType>
+
+  <xs:simpleType name="LightnessType">
+    <xs:restriction base="xs:decimal">
+      <xs:minInclusive value="0"/>
+      <xs:maxInclusive value="1"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="ChromaType">
+    <xs:restriction base="xs:decimal">
+      <xs:minInclusive value="0"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="HueType">
+    <xs:restriction base="xs:decimal">
+      <xs:minInclusive value="0"/>
+      <xs:maxExclusive value="360"/>
+    </xs:restriction>
+  </xs:simpleType>
 
   <xs:complexType name="RegionsType">
     <xs:sequence>

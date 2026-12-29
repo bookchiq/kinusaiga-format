@@ -110,7 +110,7 @@ All lengths and coordinates are in the SVG's user coordinate system: the root `v
   - `id` (required): an identifier, unique among fabrics.
   - `name`: a human-readable name.
   - `class`: a free-form grouping, such as `solid`, `print` or `metallic`.
-  - `L`, `a`, `b`: the fabric's colour in CIELAB.
+  - `L`, `C`, `h`: the fabric's colour in OKLCH (see [Fabric colour](#52-fabric-colour)).
 - `<kns:regions>`, containing `<kns:region>` elements:
   - `id` (required): an identifier, unique among regions.
   - `x`, `y` (required): the anchor, a point inside the region.
@@ -124,7 +124,21 @@ All lengths and coordinates are in the SVG's user coordinate system: the root `v
 
 Every element may carry extra attributes from any namespace, and `<kns:pattern>` may contain extra elements from other namespaces. Readers must keep what they don't understand when they rewrite a file.
 
-### 5.2 Anchors
+### 5.2 Fabric colour
+
+A fabric's colour is given in OKLCH, the polar form of the [OKLab](https://bottosson.github.io/posts/oklab/) colour space, as defined in [CSS Color Module Level 4](https://www.w3.org/TR/css-color-4/#ok-lab). OKLab has a single definition with a D65 white point, so the three numbers need no further qualification. They are the same numbers as in the CSS notation `oklch(L C h)`.
+
+- `L`: lightness, from 0 (black) to 1 (white).
+- `C`: chroma, 0 or more. 0 is a neutral grey. Colours inside sRGB stay below about 0.33.
+- `h`: hue angle in degrees, from 0 up to but not including 360.
+
+All three are optional. A fabric with no colour is still a valid fabric. A neutral has no hue, so writers should leave `h` out when `C` is 0, and readers must ignore `h` when `C` is 0.
+
+A print has many colours. `L`, `C` and `h` describe how the fabric reads as a whole from working distance: its dominant or average colour. Tools that want to record more, such as a palette, can add attributes or elements in their own namespace.
+
+To compare two colours, readers should convert to OKLab (`a = C·cos h`, `b = C·sin h`) and take the straight-line distance. Comparing hue angles directly goes wrong near 0 and for near-neutral colours.
+
+### 5.3 Anchors
 
 Writers should place each region's anchor at the point inside the region that is farthest from its edges (its pole of inaccessibility). That keeps the anchor inside the region when a nearby line is nudged or a small detail is added.
 
@@ -147,7 +161,7 @@ Metadata that doesn't match the drawing produces warnings, never errors. The dra
 | `unknown-fabric` | A region entry refers to a fabric id that doesn't exist. |
 | `edge-not-shared` | An edge entry names regions that don't share a boundary, or a region id that doesn't exist. |
 | `edge-point-too-far` | An edge entry's point is more than 1 mm from the shared boundary of its regions. |
-| `invalid-value` | An attribute has a value outside its allowed set, such as an unknown edge tag or a non-numeric coordinate. The reader ignores that value: an edge with an unknown tag is treated as untagged (`distinct`). |
+| `invalid-value` | An attribute has a value outside its allowed set, such as an unknown edge tag, a non-numeric coordinate or a fabric lightness above 1. The reader ignores that value: an edge with an unknown tag is treated as untagged (`distinct`). |
 | `missing-required` | A required attribute is missing. The entry is dropped. For a region with no anchor, the warning names its id. |
 | `newer-version` | The file's `version` is higher than the reader supports. |
 
@@ -225,9 +239,9 @@ The four-squares pattern, with fabrics, regions and edge tags:
     <kns:pattern version="1" units="mm">
       <kns:board x="0" y="0" width="120" height="120"/>
       <kns:fabrics>
-        <kns:fabric id="indigo" name="Indigo cotton" class="solid" L="28" a="12" b="-38"/>
-        <kns:fabric id="sky" name="Sky cotton" class="solid" L="72" a="-4" b="-22"/>
-        <kns:fabric id="gold" name="Gold brocade" class="print" L="70" a="6" b="58"/>
+        <kns:fabric id="indigo" name="Indigo cotton" class="solid" L="0.39" C="0.11" h="274"/>
+        <kns:fabric id="sky" name="Sky cotton" class="solid" L="0.76" C="0.06" h="254"/>
+        <kns:fabric id="gold" name="Gold brocade" class="print" L="0.74" C="0.13" h="89"/>
       </kns:fabrics>
       <kns:regions>
         <kns:region id="nw" x="30" y="30" fabric="indigo" tuck="1"/>

@@ -190,6 +190,14 @@ class Reader {
  * Reads the kns pattern metadata from SVG text. Bad metadata produces
  * warnings, never an exception; only text that is not well-formed XML throws.
  */
+// OKLCH ranges, as in section 5.2 of the specification.
+const COLOUR_RANGE = {
+  L: (v: number) => v >= 0 && v <= 1,
+  C: (v: number) => v >= 0,
+  h: (v: number) => v >= 0 && v < 360,
+} as const;
+const COLOUR_RANGE_TEXT = { L: "0 to 1", C: "0 or more", h: "0 up to 360" } as const;
+
 export function readPattern(svgText: string): ReadResult {
   const doc = parseXml(svgText);
   const root = doc.documentElement;
@@ -280,11 +288,16 @@ export function readPattern(svgText: string): ReadResult {
       if (name !== undefined) fabric.name = name;
       const cls = r.string(f, "class");
       if (cls !== undefined) fabric.class = cls;
-      for (const channel of ["L", "a", "b"] as const) {
+      for (const channel of ["L", "C", "h"] as const) {
         const value = r.number(f, channel, `Fabric "${id}"`, id);
-        if (value !== undefined) fabric[channel] = value;
+        if (value === undefined) continue;
+        if (!COLOUR_RANGE[channel](value)) {
+          r.warn("invalid-value", `Fabric "${id}" has ${channel} outside its range (${COLOUR_RANGE_TEXT[channel]}): "${f.getAttribute(channel)}".`, id);
+          continue;
+        }
+        fabric[channel] = value;
       }
-      const fabricExtra = extraAttributes(f, ["id", "name", "class", "L", "a", "b"]);
+      const fabricExtra = extraAttributes(f, ["id", "name", "class", "L", "C", "h"]);
       if (fabricExtra) fabric.extra = fabricExtra;
       const fabricForeign = r.foreignKids(fabricNode);
       if (fabricForeign) fabric.foreign = fabricForeign;
