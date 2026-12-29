@@ -144,7 +144,7 @@ function serialize(pattern: Pattern): string {
     "fabrics",
     pattern.containers?.fabrics,
     pattern.fabrics.map((f) =>
-      entry("fabric", attributes([["id", f.id], ["name", f.name], ["class", f.class], ["L", f.L], ["C", f.C], ["h", f.h]], f.extra, prefixes), f.foreign),
+      entry("fabric", attributes([["id", f.id], ["name", f.name], ["class", f.class], ["print", f.print], ["finish", f.finish], ["L", f.L], ["C", f.C], ["h", f.h]], f.extra, prefixes), f.foreign),
     ),
     prefixes,
   );

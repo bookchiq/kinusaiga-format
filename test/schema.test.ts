@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { FABRIC_CLASSES, FABRIC_FINISHES, FABRIC_PRINTS } from "../src/index.js";
 import { extractPatterns, svgBlocks, validate } from "./xsd.js";
 
 const spec = readFileSync(new URL("../docs/format.md", import.meta.url), "utf8");
@@ -19,6 +20,13 @@ describe("kns-1.xsd", () => {
     for (const xml of patterns) {
       const result = validate(xml);
       expect(result.valid, result.output).toBe(true);
+    }
+  });
+
+  it("suggests the same fabric words in the spec as in the code", () => {
+    for (const [attribute, values] of Object.entries({ class: FABRIC_CLASSES, print: FABRIC_PRINTS, finish: FABRIC_FINISHES })) {
+      const row = spec.split("\n").find((line) => line.startsWith(`| \`${attribute}\` |`))!;
+      expect([...row.split("|")[3]!.matchAll(/`([^`]+)`/g)].map((m) => m[1])).toEqual([...values]);
     }
   });
 
