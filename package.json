@@ -1,6 +1,6 @@
 {
   "name": "@makyrie/kinusaiga-format",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Open SVG file format for kinusaiga patterns: spec, schema, conformance fixtures and a metadata reader/writer.",
   "keywords": [
     "kinusaiga",
