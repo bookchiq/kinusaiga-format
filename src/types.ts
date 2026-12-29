@@ -17,10 +17,25 @@ export interface Board {
   foreign?: string[];
 }
 
+/** The spec's suggested values for a fabric's `class`. A file may use any other. */
+export const FABRIC_CLASSES = [
+  "shirting", "cotton", "quilting-cotton", "lawn", "chambray", "linen", "knit", "silk", "satin", "crepe", "velvet", "brocade",
+  "lame", "sheer", "synthetic", "flannel", "wool", "felt", "canvas", "denim", "corduroy", "upholstery", "home-decor",
+] as const;
+/** The spec's suggested values for a fabric's `print`. A file may use any other. */
+export const FABRIC_PRINTS = ["solid", "tonal", "small-print", "large-print", "stripe", "plaid"] as const;
+/** The spec's suggested values for a fabric's `finish`. A file may use any other. */
+export const FABRIC_FINISHES = ["matte", "sheen", "metallic"] as const;
+
 export interface Fabric {
   id: string;
   name?: string;
+  /** What the fabric is, such as "cotton". */
   class?: string;
+  /** The pattern on it, such as "solid" or "stripe". */
+  print?: string;
+  /** How it catches light, such as "matte". */
+  finish?: string;
   /** OKLCH lightness, from 0 (black) to 1 (white). */
   L?: number;
   /** OKLCH chroma, 0 or more. 0 is a neutral grey. */

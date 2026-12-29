@@ -109,7 +109,9 @@ All lengths and coordinates are in the SVG's user coordinate system: the root `v
 - `<kns:fabrics>`, containing `<kns:fabric>` elements:
   - `id` (required): an identifier, unique among fabrics.
   - `name`: a human-readable name.
-  - `class`: a free-form grouping, such as `solid`, `print` or `metallic`.
+  - `class`: what the fabric is, such as `cotton` or `silk` (see [Fabric type, print and finish](#54-fabric-type-print-and-finish)).
+  - `print`: the pattern printed or woven into it, such as `solid` or `stripe`.
+  - `finish`: how it catches light, such as `matte`.
   - `L`, `C`, `h`: the fabric's colour in OKLCH (see [Fabric colour](#52-fabric-colour)).
 - `<kns:regions>`, containing `<kns:region>` elements:
   - `id` (required): an identifier, unique among regions.
@@ -143,6 +145,22 @@ Early version 1 files gave the colour in CIELAB instead, as `L`, `a` and `b` wit
 ### 5.3 Anchors
 
 Writers should place each region's anchor at the point inside the region that is farthest from its edges (its pole of inaccessibility). That keeps the anchor inside the region when a nearby line is nudged or a small detail is added.
+
+### 5.4 Fabric type, print and finish
+
+Three optional attributes describe a fabric besides its colour. Each answers one question, so a fabric can be a matte quilting cotton with a large print.
+
+| Attribute | What it says | Suggested values |
+|---|---|---|
+| `class` | What the fabric is | `shirting`, `cotton`, `quilting-cotton`, `lawn`, `chambray`, `linen`, `knit`, `silk`, `satin`, `crepe`, `velvet`, `brocade`, `lame`, `sheer`, `synthetic`, `flannel`, `wool`, `felt`, `canvas`, `denim`, `corduroy`, `upholstery`, `home-decor` |
+| `print` | The pattern on it | `solid`, `tonal`, `small-print`, `large-print`, `stripe`, `plaid` |
+| `finish` | How it catches light | `matte`, `sheen`, `metallic` |
+
+`tonal` means a print in shades of one colour, which reads as a solid from a distance.
+
+Writers should use a suggested value when one fits, and may use any other. Readers must accept any value without a warning, and should ignore case when they compare values.
+
+Files written before `print` and `finish` existed may use `class` for a fabric's look, as `solid`, `print` or `metallic`. Readers should not take those as a kind of fabric.
 
 ## 6. Matching metadata to the drawing
 
@@ -242,9 +260,9 @@ The four-squares pattern, with fabrics, regions and edge tags:
     <kns:pattern version="1" units="mm">
       <kns:board x="0" y="0" width="120" height="120"/>
       <kns:fabrics>
-        <kns:fabric id="indigo" name="Indigo cotton" class="solid" L="0.39" C="0.11" h="274"/>
-        <kns:fabric id="sky" name="Sky cotton" class="solid" L="0.76" C="0.06" h="254"/>
-        <kns:fabric id="gold" name="Gold brocade" class="print" L="0.74" C="0.13" h="89"/>
+        <kns:fabric id="indigo" name="Indigo cotton" class="cotton" print="solid" finish="matte" L="0.39" C="0.11" h="274"/>
+        <kns:fabric id="sky" name="Sky cotton" class="cotton" print="solid" finish="matte" L="0.76" C="0.06" h="254"/>
+        <kns:fabric id="gold" name="Gold brocade" class="brocade" print="large-print" finish="metallic" L="0.74" C="0.13" h="89"/>
       </kns:fabrics>
       <kns:regions>
         <kns:region id="nw" x="30" y="30" fabric="indigo" tuck="1"/>

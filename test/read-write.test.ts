@@ -22,7 +22,7 @@ const sample: Pattern = {
   units: "mm",
   board: { x: 0, y: 0, width: 120, height: 120 },
   fabrics: [
-    { id: "indigo", name: "Indigo & <cotton>", class: "solid", L: 0.39, C: 0.11, h: 274 },
+    { id: "indigo", name: "Indigo & <cotton>", class: "cotton", print: "solid", finish: "matte", L: 0.39, C: 0.11, h: 274 },
     { id: "sky", name: "Sky cotton" },
   ],
   regions: [
@@ -47,6 +47,12 @@ describe("readPattern and writePattern", () => {
     const { pattern, warnings } = readPattern(written);
     expect(warnings).toEqual([]);
     expect(pattern).toEqual(sample);
+  });
+
+  it("accepts any fabric type, print and finish without a warning", () => {
+    const { pattern, warnings } = readPattern(wrap('<kns:fabrics><kns:fabric id="f" class="oilcloth" print="polka-dot" finish="pearly"/></kns:fabrics>'));
+    expect(warnings).toEqual([]);
+    expect(pattern!.fabrics).toEqual([{ id: "f", class: "oilcloth", print: "polka-dot", finish: "pearly" }]);
   });
 
   it("changes only the inserted kns:pattern span in a file with a C2PA-style metadata child", () => {

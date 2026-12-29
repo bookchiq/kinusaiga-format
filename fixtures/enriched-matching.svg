@@ -6,9 +6,9 @@
     <kns:pattern version="1" units="mm">
       <kns:board x="0" y="0" width="120" height="120"/>
       <kns:fabrics>
-        <kns:fabric id="indigo" name="Indigo cotton" class="solid" L="0.39" C="0.11" h="274"/>
-        <kns:fabric id="sky" name="Sky cotton" class="solid" L="0.76" C="0.06" h="254"/>
-        <kns:fabric id="gold" name="Gold brocade" class="print" L="0.74" C="0.13" h="89"/>
+        <kns:fabric id="indigo" name="Indigo cotton" class="cotton" print="solid" finish="matte" L="0.39" C="0.11" h="274"/>
+        <kns:fabric id="sky" name="Sky cotton" class="cotton" print="solid" finish="matte" L="0.76" C="0.06" h="254"/>
+        <kns:fabric id="gold" name="Gold brocade" class="brocade" print="large-print" finish="metallic" L="0.74" C="0.13" h="89"/>
       </kns:fabrics>
       <kns:regions>
         <kns:region id="nw" x="30" y="30" fabric="indigo" tuck="1"/>

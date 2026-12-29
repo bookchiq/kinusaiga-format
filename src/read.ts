@@ -286,8 +286,10 @@ export function readPattern(svgText: string): ReadResult {
       const fabric: Fabric = { id };
       const name = r.string(f, "name");
       if (name !== undefined) fabric.name = name;
-      const cls = r.string(f, "class");
-      if (cls !== undefined) fabric.class = cls;
+      for (const key of ["class", "print", "finish"] as const) {
+        const value = r.string(f, key);
+        if (value !== undefined) fabric[key] = value;
+      }
       // A fabric with a or b but neither C nor h is in the older CIELAB form (section 5.2),
       // so its L is not an OKLCH lightness. a and b are still kept below as extra attributes.
       const hasLab = r.string(f, "a") !== undefined || r.string(f, "b") !== undefined;
@@ -305,7 +307,7 @@ export function readPattern(svgText: string): ReadResult {
           fabric[channel] = value;
         }
       }
-      const fabricExtra = extraAttributes(f, ["id", "name", "class", "L", "C", "h"]);
+      const fabricExtra = extraAttributes(f, ["id", "name", "class", "print", "finish", "L", "C", "h"]);
       if (fabricExtra) fabric.extra = fabricExtra;
       const fabricForeign = r.foreignKids(fabricNode);
       if (fabricForeign) fabric.foreign = fabricForeign;

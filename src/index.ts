@@ -1,5 +1,6 @@
 export { readPattern } from "./read.js";
 export { writePattern } from "./write.js";
+export { FABRIC_CLASSES, FABRIC_FINISHES, FABRIC_PRINTS } from "./types.js";
 export type {
   Board,
   ContainerExtras,
