@@ -186,10 +186,6 @@ class Reader {
   }
 }
 
-/**
- * Reads the kns pattern metadata from SVG text. Bad metadata produces
- * warnings, never an exception; only text that is not well-formed XML throws.
- */
 // OKLCH ranges, as in section 5.2 of the specification.
 const COLOUR_RANGE = {
   L: (v: number) => v >= 0 && v <= 1,
@@ -198,6 +194,10 @@ const COLOUR_RANGE = {
 } as const;
 const COLOUR_RANGE_TEXT = { L: "0 to 1", C: "0 or more", h: "0 up to 360" } as const;
 
+/**
+ * Reads the kns pattern metadata from SVG text. Bad metadata produces
+ * warnings, never an exception; only text that is not well-formed XML throws.
+ */
 export function readPattern(svgText: string): ReadResult {
   const doc = parseXml(svgText);
   const root = doc.documentElement;
@@ -288,14 +288,22 @@ export function readPattern(svgText: string): ReadResult {
       if (name !== undefined) fabric.name = name;
       const cls = r.string(f, "class");
       if (cls !== undefined) fabric.class = cls;
-      for (const channel of ["L", "C", "h"] as const) {
-        const value = r.number(f, channel, `Fabric "${id}"`, id);
-        if (value === undefined) continue;
-        if (!COLOUR_RANGE[channel](value)) {
-          r.warn("invalid-value", `Fabric "${id}" has ${channel} outside its range (${COLOUR_RANGE_TEXT[channel]}): "${f.getAttribute(channel)}".`, id);
-          continue;
+      // A fabric with a or b but neither C nor h is in the older CIELAB form (section 5.2),
+      // so its L is not an OKLCH lightness. a and b are still kept below as extra attributes.
+      const hasLab = r.string(f, "a") !== undefined || r.string(f, "b") !== undefined;
+      const hasLch = r.string(f, "C") !== undefined || r.string(f, "h") !== undefined;
+      if (hasLab && !hasLch) {
+        r.warn("invalid-value", `Fabric "${id}" gives its colour in the older CIELAB form (L, a, b), so the colour was ignored.`, id);
+      } else {
+        for (const channel of ["L", "C", "h"] as const) {
+          const value = r.number(f, channel, `Fabric "${id}"`, id);
+          if (value === undefined) continue;
+          if (!COLOUR_RANGE[channel](value)) {
+            r.warn("invalid-value", `Fabric "${id}" has ${channel} outside its range (${COLOUR_RANGE_TEXT[channel]}): "${f.getAttribute(channel)}".`, id);
+            continue;
+          }
+          fabric[channel] = value;
         }
-        fabric[channel] = value;
       }
       const fabricExtra = extraAttributes(f, ["id", "name", "class", "L", "C", "h"]);
       if (fabricExtra) fabric.extra = fabricExtra;

@@ -138,6 +138,8 @@ A print has many colours. `L`, `C` and `h` describe how the fabric reads as a wh
 
 To compare two colours, readers should convert to OKLab (`a = C·cos h`, `b = C·sin h`) and take the straight-line distance. Comparing hue angles directly goes wrong near 0 and for near-neutral colours.
 
+Early version 1 files gave the colour in CIELAB instead, as `L`, `a` and `b` with `L` from 0 to 100. A fabric that has `a` or `b` but neither `C` nor `h` is in that older form. Readers must warn (`invalid-value`) and ignore its `L`, and keep `a` and `b` like any other attribute they don't understand.
+
 ### 5.3 Anchors
 
 Writers should place each region's anchor at the point inside the region that is farthest from its edges (its pole of inaccessibility). That keeps the anchor inside the region when a nearby line is nudged or a small detail is added.
@@ -161,7 +163,7 @@ Metadata that doesn't match the drawing produces warnings, never errors. The dra
 | `unknown-fabric` | A region entry refers to a fabric id that doesn't exist. |
 | `edge-not-shared` | An edge entry names regions that don't share a boundary, or a region id that doesn't exist. |
 | `edge-point-too-far` | An edge entry's point is more than 1 mm from the shared boundary of its regions. |
-| `invalid-value` | An attribute has a value outside its allowed set, such as an unknown edge tag, a non-numeric coordinate or a fabric lightness above 1. The reader ignores that value: an edge with an unknown tag is treated as untagged (`distinct`). |
+| `invalid-value` | An attribute has a value outside its allowed set, such as an unknown edge tag, a non-numeric coordinate, a fabric lightness above 1, or a fabric colour in the older CIELAB form (see [Fabric colour](#52-fabric-colour)). The reader ignores that value: an edge with an unknown tag is treated as untagged (`distinct`). |
 | `missing-required` | A required attribute is missing. The entry is dropped. For a region with no anchor, the warning names its id. |
 | `newer-version` | The file's `version` is higher than the reader supports. |
 
@@ -176,6 +178,7 @@ The namespace URI carries the major version (`/1`). The `version` attribute carr
 - A reader for version 1 that meets a higher `version` in the same namespace should read the elements and attributes it knows, keep the rest, and warn once that the file is newer than it supports.
 - Version 1 files are valid against `kns-1.xsd`. Files written for a later version may not be.
 - A change that would make existing readers misread a file gets a new namespace URI.
+- One change broke that rule, before the format was in use: fabric colour moved from CIELAB to OKLCH within version 1. Files in the older form may not be valid against `kns-1.xsd`, and readers detect them as [Fabric colour](#52-fabric-colour) describes.
 
 ## 8. Pitfalls
 

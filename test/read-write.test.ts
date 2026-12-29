@@ -258,9 +258,31 @@ describe("fabric colour (OKLCH)", () => {
     expect(pattern?.fabrics).toEqual([{ id: "old" }, { id: "edge", L: 1, C: 0.4, h: 0 }]);
   });
 
-  it("keeps attributes it does not define, such as a and b from another colour space", () => {
-    const { pattern, warnings } = readPattern(wrap('<kns:fabrics><kns:fabric id="x" L="0.5" a="12" b="-38"/></kns:fabrics>'));
+  it("warns once about a fabric in the older CIELAB form, ignores its colour and keeps a and b", () => {
+    const { pattern, warnings } = readPattern(
+      wrap('<kns:fabrics><kns:fabric id="light" L="72" a="-4" b="-22"/><kns:fabric id="dark" L="0.5" a="12" b="-38"/></kns:fabrics>'),
+    );
+    expect(warnings.map((w) => [w.code, w.id])).toEqual([
+      ["invalid-value", "light"],
+      ["invalid-value", "dark"],
+    ]);
+    expect(warnings[0]!.message).toContain("older CIELAB form");
+    expect(pattern?.fabrics.map((f) => [f.id, f.L, f.C, f.h])).toEqual([
+      ["light", undefined, undefined, undefined],
+      ["dark", undefined, undefined, undefined],
+    ]);
+    expect(pattern?.fabrics.map((f) => f.extra?.map((e) => e.name).sort())).toEqual([
+      ["a", "b"],
+      ["a", "b"],
+    ]);
+  });
+
+  it("reads an OKLCH colour that still carries a and b from an older file, and keeps them", () => {
+    const { pattern, warnings } = readPattern(
+      wrap('<kns:fabrics><kns:fabric id="x" L="0.39" C="0.11" h="274" a="12" b="-38"/></kns:fabrics>'),
+    );
     expect(warnings).toEqual([]);
-    expect(pattern?.fabrics[0].extra?.map((e) => e.name).sort()).toEqual(["a", "b"]);
+    expect(pattern?.fabrics[0]).toMatchObject({ id: "x", L: 0.39, C: 0.11, h: 274 });
+    expect(pattern?.fabrics[0]!.extra?.map((e) => e.name).sort()).toEqual(["a", "b"]);
   });
 });
