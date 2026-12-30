@@ -8,6 +8,7 @@ export type {
   EdgeTagValue,
   ExtraAttribute,
   Fabric,
+  PaletteColor,
   Pattern,
   ReadResult,
   Region,

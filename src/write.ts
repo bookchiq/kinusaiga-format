@@ -9,7 +9,7 @@ import {
   XML_NAMESPACE,
   type ScannedElement,
 } from "./scan.js";
-import type { ContainerExtras, ExtraAttribute, Pattern } from "./types.js";
+import type { ContainerExtras, ExtraAttribute, Fabric, Pattern } from "./types.js";
 
 /** Anything outside the XML 1.0 Char production, including lone surrogates. */
 const NOT_XML_CHAR = /[^\u0009\u000A\u000D\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/u;
@@ -128,9 +128,16 @@ function container(tag: string, extras: ContainerExtras | undefined, entries: st
   return `<kns:${tag}${attributes([], extras?.extra, prefixes)}>${entries.join("")}${foreignBlock(extras?.foreign)}</kns:${tag}>`;
 }
 
-function entry(tag: string, attrs: string, foreign: string[] | undefined): string {
-  const inner = foreignBlock(foreign);
+/** `modelled` is the XML of the children the library models, which come before the foreign ones. */
+function entry(tag: string, attrs: string, foreign: string[] | undefined, modelled = ""): string {
+  const inner = modelled + foreignBlock(foreign);
   return inner === "" ? `<kns:${tag}${attrs}/>` : `<kns:${tag}${attrs}>${inner}</kns:${tag}>`;
+}
+
+function paletteXml(fabric: Fabric, prefixes: Prefixes): string {
+  return (fabric.palette ?? [])
+    .map((c) => entry("color", attributes([["L", c.L], ["C", c.C], ["h", c.h], ["share", c.share]], c.extra, prefixes), c.foreign))
+    .join("");
 }
 
 function serialize(pattern: Pattern): string {
@@ -144,7 +151,7 @@ function serialize(pattern: Pattern): string {
     "fabrics",
     pattern.containers?.fabrics,
     pattern.fabrics.map((f) =>
-      entry("fabric", attributes([["id", f.id], ["name", f.name], ["class", f.class], ["print", f.print], ["finish", f.finish], ["L", f.L], ["C", f.C], ["h", f.h]], f.extra, prefixes), f.foreign),
+      entry("fabric", attributes([["id", f.id], ["name", f.name], ["class", f.class], ["print", f.print], ["finish", f.finish], ["L", f.L], ["C", f.C], ["h", f.h]], f.extra, prefixes), f.foreign, paletteXml(f, prefixes)),
     ),
     prefixes,
   );

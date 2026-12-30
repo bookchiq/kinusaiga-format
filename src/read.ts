@@ -18,6 +18,7 @@ import type {
   EdgeTagValue,
   ExtraAttribute,
   Fabric,
+  PaletteColor,
   Pattern,
   ReadResult,
   Region,
@@ -194,6 +195,36 @@ const COLOUR_RANGE = {
 } as const;
 const COLOUR_RANGE_TEXT = { L: "0 to 1", C: "0 or more", h: "0 up to 360" } as const;
 
+/** Reads one `color` of a fabric's palette (section 5.5). A bad one gets one warning and is dropped. */
+function readPaletteColor(r: Reader, node: Node, fabricId: string): PaletteColor | undefined {
+  const where = `A palette colour of fabric "${fabricId}"`;
+  const value = (name: string): number | undefined => {
+    const raw = r.string(node.el, name);
+    return raw === undefined ? undefined : (parseDecimal(raw) ?? NaN);
+  };
+  const L = value("L");
+  const C = value("C");
+  const h = value("h");
+  const share = value("share");
+  if (L === undefined || C === undefined || share === undefined || (h === undefined && C > 0)) {
+    r.warn("missing-required", `${where} is missing L, C, share, or the h that a C above 0 needs, so it was dropped.`, fabricId);
+    return undefined;
+  }
+  // NaN, for text that isn't a number, is outside every range.
+  const valid = COLOUR_RANGE.L(L) && COLOUR_RANGE.C(C) && (h === undefined || COLOUR_RANGE.h(h)) && share > 0 && share <= 1;
+  if (!valid) {
+    r.warn("invalid-value", `${where} has a value that is not a number or is outside its range, so it was dropped.`, fabricId);
+    return undefined;
+  }
+  const color: PaletteColor = { L, C, share };
+  if (h !== undefined) color.h = h;
+  const extra = extraAttributes(node.el, ["L", "C", "h", "share"]);
+  if (extra) color.extra = extra;
+  const foreign = r.foreignKids(node);
+  if (foreign) color.foreign = foreign;
+  return color;
+}
+
 /**
  * Reads the kns pattern metadata from SVG text. Bad metadata produces
  * warnings, never an exception; only text that is not well-formed XML throws.
@@ -309,7 +340,12 @@ export function readPattern(svgText: string): ReadResult {
       }
       const fabricExtra = extraAttributes(f, ["id", "name", "class", "print", "finish", "L", "C", "h"]);
       if (fabricExtra) fabric.extra = fabricExtra;
-      const fabricForeign = r.foreignKids(fabricNode);
+      const palette = tree
+        .kids(fabricNode)
+        .filter((k) => isKns(k, "color"))
+        .flatMap((k) => readPaletteColor(r, k, id) ?? []);
+      if (palette.length > 0) fabric.palette = palette;
+      const fabricForeign = r.foreignKids(fabricNode, "color");
       if (fabricForeign) fabric.foreign = fabricForeign;
       pattern.fabrics.push(fabric);
     }
