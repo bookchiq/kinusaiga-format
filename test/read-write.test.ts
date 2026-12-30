@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { DOMParser } from "@xmldom/xmldom";
 import { describe, expect, it } from "vitest";
 import { readPattern, writePattern, type Pattern } from "../src/index.js";
+import { extractPatterns, validate } from "./xsd.js";
 
 const KNS = "https://makyrie.com/ns/kinusaiga/1";
 const root = new URL("..", import.meta.url).pathname;
@@ -290,5 +291,43 @@ describe("fabric colour (OKLCH)", () => {
     expect(warnings).toEqual([]);
     expect(pattern?.fabrics[0]).toMatchObject({ id: "x", L: 0.39, C: 0.11, h: 274 });
     expect(pattern?.fabrics[0]!.extra?.map((e) => e.name).sort()).toEqual(["a", "b"]);
+  });
+});
+
+describe("fabric palette", () => {
+  const dots = (inner: string) => wrap(`<kns:fabrics><kns:fabric id="dots" L="0.38" C="0.12" h="266">${inner}</kns:fabric></kns:fabrics>`);
+  const navy = '<kns:color L="0.38" C="0.12" h="266" share="0.61"/>';
+
+  it("round-trips a palette with what other tools added to it", () => {
+    const { pattern, warnings } = readPattern(
+      dots(`${navy}<kns:color L="0.98" C="0" share="0.39" note="dots"/><x:extra xmlns:x="urn:x"/>`),
+    );
+    expect(warnings).toEqual([]);
+    const fabric = pattern!.fabrics[0]!;
+    expect(fabric).toMatchObject({ L: 0.38, C: 0.12, h: 266 });
+    expect(fabric.palette).toEqual([
+      { L: 0.38, C: 0.12, h: 266, share: 0.61 },
+      { L: 0.98, C: 0, share: 0.39, extra: [{ name: "note", namespace: null, value: "dots" }] },
+    ]);
+    expect(fabric.foreign).toHaveLength(1);
+
+    const written = writePattern(linesOnly, pattern!);
+    expect(readPattern(written)).toEqual({ pattern, warnings: [] });
+    const result = validate(extractPatterns(written)[0]!);
+    expect(result.valid, result.output).toBe(true);
+  });
+
+  it.each([
+    ["missing-required", 'L="0.98" C="0"'],
+    ["missing-required", 'L="0.98" C="0.1" share="0.39"'],
+    ["invalid-value", 'L="98" C="0" share="0.39"'],
+    ["invalid-value", 'L="0.98" C="0" share="0"'],
+    ["invalid-value", 'L="0.98" C="0" share="39%"'],
+    ["invalid-value", 'L="0.98" C="none" share="0.39"'],
+  ])("drops a bad palette colour with one %s warning and keeps the rest: %s", (code, attrs) => {
+    const { pattern, warnings } = readPattern(dots(`${navy}<kns:color ${attrs}/>`));
+    expect(warnings.map((w) => [w.code, w.id])).toEqual([[code, "dots"]]);
+    expect(pattern!.fabrics[0]!.palette).toEqual([{ L: 0.38, C: 0.12, h: 266, share: 0.61 }]);
+    expect(pattern!.fabrics[0]!.foreign).toBeUndefined();
   });
 });

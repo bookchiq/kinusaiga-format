@@ -112,7 +112,8 @@ All lengths and coordinates are in the SVG's user coordinate system: the root `v
   - `class`: what the fabric is, such as `cotton` or `silk` (see [Fabric type, print and finish](#54-fabric-type-print-and-finish)).
   - `print`: the pattern printed or woven into it, such as `solid` or `stripe`.
   - `finish`: how it catches light, such as `matte`.
-  - `L`, `C`, `h`: the fabric's colour in OKLCH (see [Fabric colour](#52-fabric-colour)).
+  - `L`, `C`, `h`: the fabric's main colour in OKLCH (see [Fabric colour](#52-fabric-colour)).
+  - `<kns:color L C h share>` elements: the fabric's palette, for a fabric with more than one colour (see [Fabric palette](#55-fabric-palette)).
 - `<kns:regions>`, containing `<kns:region>` elements:
   - `id` (required): an identifier, unique among regions.
   - `x`, `y` (required): the anchor, a point inside the region.
@@ -124,7 +125,7 @@ All lengths and coordinates are in the SVG's user coordinate system: the root `v
   - `x`, `y` (required): a point on or near the shared boundary.
   - `tag`: how the fabrics on the two sides relate. `same` means the same fabric, `related` means related fabrics, such as two shades of one colour, and `distinct` means unrelated fabrics. An edge with no tag is `distinct`.
 
-Every element may carry extra attributes from any namespace, and `<kns:pattern>` may contain extra elements from other namespaces. Readers must keep what they don't understand when they rewrite a file.
+Every element may carry extra attributes from any namespace. `<kns:pattern>` and `<kns:fabric>` may also contain extra elements from other namespaces, after the elements listed here. Readers must keep what they don't understand when they rewrite a file.
 
 ### 5.2 Fabric colour
 
@@ -136,7 +137,7 @@ A fabric's colour is given in OKLCH, the polar form of the [OKLab](https://botto
 
 All three are optional. A fabric with no colour is still a valid fabric. A neutral has no hue, so writers should leave `h` out when `C` is 0, and readers must ignore `h` when `C` is 0.
 
-A print has many colours. `L`, `C` and `h` describe how the fabric reads as a whole from working distance: its dominant or average colour. Tools that want to record more, such as a palette, can add attributes or elements in their own namespace.
+A print has many colours. `L`, `C` and `h` give its main colour, the one that covers the most area. They are not an average, which can be a colour that appears nowhere on the fabric. For navy with white dots, they give the navy. The other colours go in the [palette](#55-fabric-palette).
 
 To compare two colours, readers should convert to OKLab (`a = C·cos h`, `b = C·sin h`) and take the straight-line distance. Comparing hue angles directly goes wrong near 0 and for near-neutral colours.
 
@@ -162,6 +163,30 @@ Writers should use a suggested value when one fits, and may use any other. Reade
 
 Files written before `print` and `finish` existed may use `class` for a fabric's look, as `solid`, `print` or `metallic`. Readers should not take those as a kind of fabric.
 
+### 5.5 Fabric palette
+
+A fabric with more than one colour may list them as `<kns:color>` elements inside its `<kns:fabric>`. A reader can then tell, for example, that a white-dotted navy shares a colour with the white fabric beside it.
+
+```xml
+<kns:fabric id="dots" name="Navy with white dots" print="small-print" L="0.38" C="0.12" h="266">
+  <kns:color L="0.38" C="0.12" h="266" share="0.61"/>
+  <kns:color L="0.98" C="0" share="0.39"/>
+</kns:fabric>
+```
+
+- `L`, `C` (required) and `h`: the colour in OKLCH, with the same ranges as [Fabric colour](#52-fabric-colour). `h` is required unless `C` is 0.
+- `share` (required): the part of the fabric's area this colour covers, above 0 and up to 1.
+
+The palette is optional, and a fabric without one is still valid. Writers should:
+
+- list the colour with the largest share first, and give the same colour as the fabric's own `L`, `C` and `h`, so that readers that ignore palettes still get the main colour
+- merge shades too close to tell apart, and keep to about five colours
+- give shares of the whole fabric. They add up to about 1, or less if small colours are left out.
+
+Readers must drop a palette colour that has a missing or invalid value, with a warning, and keep the rest. If a fabric has a palette but no `L`, `C` and `h`, readers may use the palette colour with the largest share as its main colour. If the two disagree, the fabric's own `L`, `C` and `h` win.
+
+A tool that needs one overall lightness for a print, as it reads from far away, can average the palette by share. It should average in linear light, not average the `L` values.
+
 ## 6. Matching metadata to the drawing
 
 Readers always rebuild regions from the lines first, then attach the metadata:
@@ -181,7 +206,7 @@ Metadata that doesn't match the drawing produces warnings, never errors. The dra
 | `unknown-fabric` | A region entry refers to a fabric id that doesn't exist. |
 | `edge-not-shared` | An edge entry names regions that don't share a boundary, or a region id that doesn't exist. |
 | `edge-point-too-far` | An edge entry's point is more than 1 mm from the shared boundary of its regions. |
-| `invalid-value` | An attribute has a value outside its allowed set, such as an unknown edge tag, a non-numeric coordinate, a fabric lightness above 1, or a fabric colour in the older CIELAB form (see [Fabric colour](#52-fabric-colour)). The reader ignores that value: an edge with an unknown tag is treated as untagged (`distinct`). |
+| `invalid-value` | An attribute has a value outside its allowed set, such as an unknown edge tag, a non-numeric coordinate, a fabric lightness above 1, a palette `share` of 0, or a fabric colour in the older CIELAB form (see [Fabric colour](#52-fabric-colour)). The reader ignores that value: an edge with an unknown tag is treated as untagged (`distinct`). A palette colour with an invalid value is dropped. |
 | `missing-required` | A required attribute is missing. The entry is dropped. For a region with no anchor, the warning names its id. |
 | `newer-version` | The file's `version` is higher than the reader supports. |
 

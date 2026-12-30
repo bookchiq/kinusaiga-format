@@ -57,6 +57,29 @@ describe("kns-1.xsd", () => {
     expect(result.valid, result.output).toBe(true);
   });
 
+  it("accepts a palette and then another namespace's elements inside a fabric", () => {
+    const xml = patternXml(
+      '<kns:fabrics><kns:fabric id="f"><kns:color L="0.38" C="0.12" h="266" share="0.61"/><kns:color L="0.98" C="0" share="0.39"/>' +
+        '<x:extra xmlns:x="urn:example"/></kns:fabric></kns:fabrics>',
+    );
+    const result = validate(xml);
+    expect(result.valid, result.output).toBe(true);
+  });
+
+  it("validates the palette example in the spec", () => {
+    const example = /```xml\n(<kns:fabric [\s\S]*?)```/.exec(spec)![1]!;
+    const result = validate(patternXml(`<kns:fabrics>${example}</kns:fabrics>`));
+    expect(result.valid, result.output).toBe(true);
+  });
+
+  it.each(['C="0" share="1"', 'L="0.5" C="0"', 'L="0.5" C="0" share="0"', 'L="0.5" C="0" share="1.1"', 'L="50" C="0" share="1"'])(
+    "rejects a palette colour with a missing or out-of-range value: %s",
+    (attrs) => {
+      const xml = patternXml(`<kns:fabrics><kns:fabric id="f"><kns:color ${attrs}/></kns:fabric></kns:fabrics>`);
+      expect(validate(xml).valid).toBe(false);
+    },
+  );
+
   it("rejects an edge tag outside same, related and distinct", () => {
     const xml = patternXml('<kns:edges><kns:edge a="r1" b="r2" x="5" y="5" tag="maybe"/></kns:edges>');
     expect(validate(xml).valid).toBe(false);

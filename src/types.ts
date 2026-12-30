@@ -27,6 +27,21 @@ export const FABRIC_PRINTS = ["solid", "tonal", "small-print", "large-print", "s
 /** The spec's suggested values for a fabric's `finish`. A file may use any other. */
 export const FABRIC_FINISHES = ["matte", "sheen", "metallic"] as const;
 
+/** One colour of a fabric's palette, in OKLCH. */
+export interface PaletteColor {
+  /** Lightness, from 0 (black) to 1 (white). */
+  L: number;
+  /** Chroma, 0 or more. 0 is a neutral grey. */
+  C: number;
+  /** Hue angle in degrees, from 0 up to but not including 360. Left out only when C is 0. */
+  h?: number;
+  /** The part of the fabric's area this colour covers, above 0 and up to 1. */
+  share: number;
+  extra?: ExtraAttribute[];
+  /** Child elements the reader did not recognise, as XML text, kept so they survive a rewrite. */
+  foreign?: string[];
+}
+
 export interface Fabric {
   id: string;
   name?: string;
@@ -36,12 +51,14 @@ export interface Fabric {
   print?: string;
   /** How it catches light, such as "matte". */
   finish?: string;
-  /** OKLCH lightness, from 0 (black) to 1 (white). */
+  /** OKLCH lightness of the main colour, from 0 (black) to 1 (white). */
   L?: number;
-  /** OKLCH chroma, 0 or more. 0 is a neutral grey. */
+  /** OKLCH chroma of the main colour, 0 or more. 0 is a neutral grey. */
   C?: number;
-  /** OKLCH hue angle in degrees, from 0 up to but not including 360. Meaningless when C is 0. */
+  /** OKLCH hue angle of the main colour in degrees, from 0 up to but not including 360. Meaningless when C is 0. */
   h?: number;
+  /** The fabric's colours, in the file's order. Writers should put the largest share first. */
+  palette?: PaletteColor[];
   extra?: ExtraAttribute[];
   /** Child elements the reader did not recognise, as XML text, kept so they survive a rewrite. */
   foreign?: string[];

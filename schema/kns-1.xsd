@@ -7,9 +7,10 @@
   elements: validate the extracted <kns:pattern> element against it, not the
   whole SVG file.
 
-  Every element accepts extra attributes from any namespace, and <kns:pattern>
-  accepts extra child elements from other namespaces, so tools can add their
-  own data without breaking validation. Readers keep what they don't know.
+  Every element accepts extra attributes from any namespace. <kns:pattern> and
+  <kns:fabric> also accept extra child elements from other namespaces, after
+  their own, so tools can add their own data without breaking validation.
+  Readers keep what they don't know.
 
   Dedicated to the public domain under CC0 1.0. See LICENSE-CC0.
 -->
@@ -59,9 +60,14 @@
   <!-- A fabric. class is what it is, such as "cotton"; print is the pattern on
        it, such as "solid"; finish is how it catches light, such as "matte".
        The spec suggests values for all three, and any other is valid.
-       L, C and h are the fabric's colour in OKLCH: lightness from 0 to 1,
-       chroma of 0 or more, and hue in degrees from 0 up to 360. -->
+       L, C and h are the fabric's main colour in OKLCH: lightness from 0 to 1,
+       chroma of 0 or more, and hue in degrees from 0 up to 360.
+       The color elements are its palette. -->
   <xs:complexType name="FabricType">
+    <xs:sequence>
+      <xs:element name="color" type="kns:PaletteColorType" minOccurs="0" maxOccurs="unbounded"/>
+      <xs:any namespace="##other" processContents="lax" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
     <xs:attribute name="id" type="xs:token" use="required"/>
     <xs:attribute name="name" type="xs:string"/>
     <xs:attribute name="class" type="xs:token"/>
@@ -72,6 +78,23 @@
     <xs:attribute name="h" type="kns:HueType"/>
     <xs:anyAttribute namespace="##any" processContents="lax"/>
   </xs:complexType>
+
+  <!-- One colour of a fabric's palette, in OKLCH. share is the part of the
+       fabric's area it covers, above 0 and up to 1. h is left out when C is 0. -->
+  <xs:complexType name="PaletteColorType">
+    <xs:attribute name="L" type="kns:LightnessType" use="required"/>
+    <xs:attribute name="C" type="kns:ChromaType" use="required"/>
+    <xs:attribute name="h" type="kns:HueType"/>
+    <xs:attribute name="share" type="kns:ShareType" use="required"/>
+    <xs:anyAttribute namespace="##any" processContents="lax"/>
+  </xs:complexType>
+
+  <xs:simpleType name="ShareType">
+    <xs:restriction base="xs:decimal">
+      <xs:minExclusive value="0"/>
+      <xs:maxInclusive value="1"/>
+    </xs:restriction>
+  </xs:simpleType>
 
   <xs:simpleType name="LightnessType">
     <xs:restriction base="xs:decimal">
