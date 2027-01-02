@@ -103,7 +103,7 @@ The schema is [`schema/kns-1.xsd`](../schema/kns-1.xsd). It declares only `kns` 
 
 All lengths and coordinates are in the SVG's user coordinate system: the root `viewBox`, before any element's `transform`. In a file written to this specification one user unit is one millimetre (see [Units and size](#1-units-and-size)), so they read directly in mm. That is what `units="mm"` declares.
 
-`<kns:pattern version="1" units="mm">` is the root. `version` is the format version this file was written for, and `units` is always `mm`. It may contain, in this order:
+`<kns:pattern version="1" units="mm">` is the root. `version` is the format version this file was written for, and `units` is always `mm`. An optional `scheme` names the pattern's own set of fabrics (see [Schemes](#56-schemes)). It may contain, in this order:
 
 - `<kns:board x y width height>`: the board rectangle.
 - `<kns:fabrics>`, containing `<kns:fabric>` elements:
@@ -124,8 +124,9 @@ All lengths and coordinates are in the SVG's user coordinate system: the root `v
   - `a`, `b` (required): the ids of the two regions that share the edge.
   - `x`, `y` (required): a point on or near the shared boundary.
   - `tag`: how the fabrics on the two sides relate. `same` means the same fabric, `related` means related fabrics, such as two shades of one colour, and `distinct` means unrelated fabrics. An edge with no tag is `distinct`.
+- `<kns:schemes>`, containing `<kns:scheme>` elements: other sets of fabrics for the same drawing (see [Schemes](#56-schemes)).
 
-Every element may carry extra attributes from any namespace. `<kns:pattern>` and `<kns:fabric>` may also contain extra elements from other namespaces, after the elements listed here. Readers must keep what they don't understand when they rewrite a file.
+Every element may carry extra attributes from any namespace. `<kns:pattern>`, `<kns:fabric>` and `<kns:scheme>` may also contain extra elements from other namespaces, after the elements listed here. Readers must keep what they don't understand when they rewrite a file.
 
 ### 5.2 Fabric colour
 
@@ -187,6 +188,43 @@ Readers must drop a palette colour that has a missing or invalid value, with a w
 
 A tool that needs one overall lightness for a print, as it reads from far away, can average the palette by share. It should average in linear light, not average the `L` values.
 
+### 5.6 Schemes
+
+One drawing can be made in many sets of fabrics. A designer can offer several in one file, and a tool can let the maker choose between them.
+
+The pattern's own fabrics, regions and edges are the main scheme. A reader that doesn't know about schemes shows that one. The others go in `<kns:schemes>`, and each `<kns:scheme>` has:
+
+- `id` (required): an identifier, unique among schemes.
+- `name`: a human-readable name.
+- `<kns:fabrics>`: the scheme's fabrics, written as in the pattern.
+- `<kns:fills>`, containing `<kns:fill>` elements:
+  - `region` (required): the `id` of one of the pattern's regions.
+  - `fabric` (required): the `id` of one of the scheme's own fabrics.
+- `<kns:edges>`: edge tags, written as in the pattern.
+
+```xml
+<kns:schemes>
+  <kns:scheme id="blue-white" name="Blue and white">
+    <kns:fabrics>
+      <kns:fabric id="navy" name="Navy cotton" L="0.3" C="0.1" h="266"/>
+      <kns:fabric id="white" name="White cotton" L="0.98" C="0"/>
+    </kns:fabrics>
+    <kns:fills>
+      <kns:fill region="nw" fabric="navy"/>
+      <kns:fill region="ne" fabric="white"/>
+    </kns:fills>
+  </kns:scheme>
+</kns:schemes>
+```
+
+A scheme changes only the fabrics. Anchors, labels and the tucking order are the pattern's, and are not repeated.
+
+- A scheme lists every fabric it uses. Its fabric ids are separate from the pattern's and from other schemes', so `white` can be a different fabric in each.
+- A region with no fill has no fabric in that scheme. If a scheme fills a region twice, the first fill counts.
+- A scheme's edges replace the pattern's. An edge that is `related` in one scheme may be `distinct` in another, so the pattern's tags say nothing about a scheme, even one with no edges of its own.
+
+Writers should name every scheme in a file that has more than one. The `scheme` attribute of `<kns:pattern>` is the main scheme's name. A tool that changes the pattern's own fabrics should remove that name or replace it.
+
 ## 6. Matching metadata to the drawing
 
 Readers always rebuild regions from the lines first, then attach the metadata:
@@ -202,15 +240,16 @@ Metadata that doesn't match the drawing produces warnings, never errors. The dra
 | `anchor-outside-board` | A region's anchor lies outside the board. |
 | `anchor-on-line` | A region's anchor lies on a cut line, so it binds to no region. |
 | `duplicate-region-binding` | Two region entries bind to the same region. |
-| `duplicate-id` | Two fabrics, or two regions, share an id. |
-| `unknown-fabric` | A region entry refers to a fabric id that doesn't exist. |
+| `duplicate-id` | Two fabrics in one scheme, two regions, or two schemes share an id, or a scheme fills one region twice. |
+| `unknown-fabric` | A region entry, or a scheme's fill, refers to a fabric id that doesn't exist in its scheme. |
+| `unknown-region` | A scheme fills a region id that doesn't exist. |
 | `edge-not-shared` | An edge entry names regions that don't share a boundary, or a region id that doesn't exist. |
 | `edge-point-too-far` | An edge entry's point is more than 1 mm from the shared boundary of its regions. |
 | `invalid-value` | An attribute has a value outside its allowed set, such as an unknown edge tag, a non-numeric coordinate, a fabric lightness above 1, a palette `share` of 0, or a fabric colour in the older CIELAB form (see [Fabric colour](#52-fabric-colour)). The reader ignores that value: an edge with an unknown tag is treated as untagged (`distinct`). A palette colour with an invalid value is dropped. |
 | `missing-required` | A required attribute is missing. The entry is dropped. For a region with no anchor, the warning names its id. |
 | `newer-version` | The file's `version` is higher than the reader supports. |
 
-The first three codes and the two edge codes need the rebuilt regions, so only a reader that rebuilds the drawing can raise them, including `edge-not-shared` for a region id that doesn't exist. A metadata-only reader raises the other five.
+The first three codes and the two edge codes need the rebuilt regions, so only a reader that rebuilds the drawing can raise them, including `edge-not-shared` for a region id that doesn't exist. A metadata-only reader raises the other six. A reader needs to check a scheme's edges against the drawing only when it uses that scheme.
 
 Regions with no metadata entry are simply unassigned. That is not an error.
 
