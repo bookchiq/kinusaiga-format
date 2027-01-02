@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg"
+     xmlns:kns="https://makyrie.com/ns/kinusaiga/1"
+     width="120mm" height="120mm" viewBox="0 0 120 120">
+  <metadata>
+    <kns:pattern version="1" units="mm" scheme="Indigo and gold">
+      <kns:board x="0" y="0" width="120" height="120"/>
+      <kns:fabrics>
+        <kns:fabric id="indigo" name="Indigo cotton" class="cotton" print="solid" finish="matte" L="0.39" C="0.11" h="274"/>
+        <kns:fabric id="sky" name="Sky cotton" class="cotton" print="solid" finish="matte" L="0.76" C="0.06" h="254"/>
+        <kns:fabric id="gold" name="Gold brocade" class="brocade" print="large-print" finish="metallic" L="0.74" C="0.13" h="89"/>
+      </kns:fabrics>
+      <kns:regions>
+        <kns:region id="nw" x="30" y="30" fabric="indigo" tuck="1"/>
+        <kns:region id="ne" x="90" y="30" fabric="sky" tuck="2"/>
+        <kns:region id="sw" x="30" y="90" fabric="sky" tuck="3"/>
+        <kns:region id="se" x="90" y="90" fabric="gold" label="Corner" tuck="4"/>
+      </kns:regions>
+      <kns:edges>
+        <kns:edge a="nw" b="ne" x="60" y="30" tag="related"/>
+        <kns:edge a="ne" b="se" x="90" y="60" tag="distinct"/>
+      </kns:edges>
+      <kns:schemes>
+        <kns:scheme id="blue-white" name="Blue and white">
+          <kns:fabrics>
+            <kns:fabric id="navy" name="Navy cotton" class="cotton" print="solid" finish="matte" L="0.3" C="0.1" h="266"/>
+            <kns:fabric id="white" name="White cotton" class="cotton" print="solid" finish="matte" L="0.98" C="0"/>
+          </kns:fabrics>
+          <kns:fills>
+            <kns:fill region="nw" fabric="navy"/>
+            <kns:fill region="ne" fabric="white"/>
+            <kns:fill region="sw" fabric="white"/>
+          </kns:fills>
+        </kns:scheme>
+        <kns:scheme id="reds" name="Warm reds">
+          <kns:fabrics>
+            <kns:fabric id="garnet" name="Garnet silk" class="silk" print="solid" finish="sheen" L="0.38" C="0.15" h="22"/>
+            <kns:fabric id="coral" name="Coral silk" class="silk" print="solid" finish="sheen" L="0.7" C="0.16" h="28"/>
+            <kns:fabric id="white" name="Cream silk" class="silk" print="solid" finish="sheen" L="0.95" C="0.03" h="90"/>
+          </kns:fabrics>
+          <kns:fills>
+            <kns:fill region="nw" fabric="garnet"/>
+            <kns:fill region="ne" fabric="white"/>
+            <kns:fill region="sw" fabric="coral"/>
+            <kns:fill region="se" fabric="garnet"/>
+          </kns:fills>
+          <kns:edges>
+            <kns:edge a="nw" b="sw" x="30" y="60" tag="related"/>
+            <kns:edge a="nw" b="ne" x="60" y="30" tag="distinct"/>
+          </kns:edges>
+        </kns:scheme>
+      </kns:schemes>
+    </kns:pattern>
+  </metadata>
+  <g stroke="#000" stroke-width="0.3" fill="none">
+    <line x1="60" y1="0" x2="60" y2="120"/>
+    <line x1="0" y1="60" x2="120" y2="60"/>
+  </g>
+</svg>

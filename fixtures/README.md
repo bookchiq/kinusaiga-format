@@ -20,4 +20,5 @@ Small pattern files, one per importer case. Each has a facts file of the same na
 - `legacy-canvas-larger.svg`: a canvas larger than the board, with a dashed grey board rectangle, an unstroked white background, a black scale bar outside the board and grey text labels.
 - `hidden-group.svg`: black lines inside a `display:none` group next to one visible line.
 - `enriched-matching.svg`: an enriched file whose metadata matches the drawing.
+- `enriched-schemes.svg`: an enriched file with two more schemes. Their fabric ids repeat, and only one has edge tags.
 - `enriched-stale.svg`: an enriched file whose metadata names things the drawing does not contain: an anchor outside the board, an anchor on a line, a missing fabric and an edge between regions that do not share a boundary.

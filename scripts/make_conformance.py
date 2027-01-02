@@ -324,6 +324,47 @@ def build_cases():
         facts(FOUR_SQUARES_BOARD, "metadata", 4, FOUR_SQUARES_JUNCTIONS, 0, warnings=[]),
     ))
 
+    # The same file with two more schemes. "white" is a different fabric in each, and the first scheme leaves a
+    # region without a fabric.
+    schemes = [matching[0].replace(">", ' scheme="Indigo and gold">')] + matching[1:-1] + [
+        "  <kns:schemes>",
+        '    <kns:scheme id="blue-white" name="Blue and white">',
+        "      <kns:fabrics>",
+        '        <kns:fabric id="navy" name="Navy cotton" class="cotton" print="solid" finish="matte" L="0.3" C="0.1" h="266"/>',
+        '        <kns:fabric id="white" name="White cotton" class="cotton" print="solid" finish="matte" L="0.98" C="0"/>',
+        "      </kns:fabrics>",
+        "      <kns:fills>",
+        '        <kns:fill region="nw" fabric="navy"/>',
+        '        <kns:fill region="ne" fabric="white"/>',
+        '        <kns:fill region="sw" fabric="white"/>',
+        "      </kns:fills>",
+        "    </kns:scheme>",
+        '    <kns:scheme id="reds" name="Warm reds">',
+        "      <kns:fabrics>",
+        '        <kns:fabric id="garnet" name="Garnet silk" class="silk" print="solid" finish="sheen" L="0.38" C="0.15" h="22"/>',
+        '        <kns:fabric id="coral" name="Coral silk" class="silk" print="solid" finish="sheen" L="0.7" C="0.16" h="28"/>',
+        '        <kns:fabric id="white" name="Cream silk" class="silk" print="solid" finish="sheen" L="0.95" C="0.03" h="90"/>',
+        "      </kns:fabrics>",
+        "      <kns:fills>",
+        '        <kns:fill region="nw" fabric="garnet"/>',
+        '        <kns:fill region="ne" fabric="white"/>',
+        '        <kns:fill region="sw" fabric="coral"/>',
+        '        <kns:fill region="se" fabric="garnet"/>',
+        "      </kns:fills>",
+        "      <kns:edges>",
+        '        <kns:edge a="nw" b="sw" x="30" y="60" tag="related"/>',
+        '        <kns:edge a="nw" b="ne" x="60" y="30" tag="distinct"/>',
+        "      </kns:edges>",
+        "    </kns:scheme>",
+        "  </kns:schemes>",
+        matching[-1],
+    ]
+    cases.append((
+        "enriched-schemes",
+        enriched_doc(schemes),
+        facts(FOUR_SQUARES_BOARD, "metadata", 4, FOUR_SQUARES_JUNCTIONS, 0, warnings=[]),
+    ))
+
     # Enriched, metadata out of step with the drawing (still valid against the schema):
     #   ne anchor (140,30) is outside the board       -> anchor-outside-board
     #   sw anchor (30,60) lies on the horizontal line -> anchor-on-line

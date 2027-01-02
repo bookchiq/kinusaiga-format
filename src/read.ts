@@ -22,6 +22,8 @@ import type {
   Pattern,
   ReadResult,
   Region,
+  Scheme,
+  SchemeFill,
   Warning,
 } from "./types.js";
 
@@ -129,7 +131,7 @@ function extraAttributes(element: Element, known: readonly string[]): ExtraAttri
 class Reader {
   readonly warnings: Warning[] = [];
 
-  constructor(private readonly tree: Tree) {}
+  constructor(readonly tree: Tree) {}
 
   warn(code: Warning["code"], message: string, id?: string): void {
     this.warnings.push(id === undefined ? { code, message } : { code, message, id });
@@ -225,6 +227,153 @@ function readPaletteColor(r: Reader, node: Node, fabricId: string): PaletteColor
   return color;
 }
 
+/** Reads the fabrics in a pattern's or a scheme's `fabrics` containers. */
+function readFabrics(r: Reader, containers: Node[]): { fabrics: Fabric[]; fabricIds: Set<string> } {
+  const fabrics: Fabric[] = [];
+  const fabricIds = new Set<string>();
+  for (const container of containers) {
+    for (const fabricNode of r.tree.kids(container).filter((k) => isKns(k, "fabric"))) {
+      const f = fabricNode.el;
+      const id = r.string(f, "id");
+      if (id === undefined) {
+        r.warn("missing-required", "A fabric has no id, so it was dropped.");
+        continue;
+      }
+      if (fabricIds.has(id)) r.warn("duplicate-id", `More than one fabric has the id "${id}".`, id);
+      fabricIds.add(id);
+      const fabric: Fabric = { id };
+      const name = r.string(f, "name");
+      if (name !== undefined) fabric.name = name;
+      for (const key of ["class", "print", "finish"] as const) {
+        const value = r.string(f, key);
+        if (value !== undefined) fabric[key] = value;
+      }
+      // A fabric with a or b but neither C nor h is in the older CIELAB form (section 5.2),
+      // so its L is not an OKLCH lightness. a and b are still kept below as extra attributes.
+      const hasLab = r.string(f, "a") !== undefined || r.string(f, "b") !== undefined;
+      const hasLch = r.string(f, "C") !== undefined || r.string(f, "h") !== undefined;
+      if (hasLab && !hasLch) {
+        r.warn("invalid-value", `Fabric "${id}" gives its colour in the older CIELAB form (L, a, b), so the colour was ignored.`, id);
+      } else {
+        for (const channel of ["L", "C", "h"] as const) {
+          const value = r.number(f, channel, `Fabric "${id}"`, id);
+          if (value === undefined) continue;
+          if (!COLOUR_RANGE[channel](value)) {
+            r.warn("invalid-value", `Fabric "${id}" has ${channel} outside its range (${COLOUR_RANGE_TEXT[channel]}): "${f.getAttribute(channel)}".`, id);
+            continue;
+          }
+          fabric[channel] = value;
+        }
+      }
+      const fabricExtra = extraAttributes(f, ["id", "name", "class", "print", "finish", "L", "C", "h"]);
+      if (fabricExtra) fabric.extra = fabricExtra;
+      const palette = r.tree
+        .kids(fabricNode)
+        .filter((k) => isKns(k, "color"))
+        .flatMap((k) => readPaletteColor(r, k, id) ?? []);
+      if (palette.length > 0) fabric.palette = palette;
+      const fabricForeign = r.foreignKids(fabricNode, "color");
+      if (fabricForeign) fabric.foreign = fabricForeign;
+      fabrics.push(fabric);
+    }
+  }
+  return { fabrics, fabricIds };
+}
+
+/** Reads the edges in a pattern's or a scheme's `edges` containers. */
+function readEdges(r: Reader, containers: Node[]): EdgeTag[] {
+  const edges: EdgeTag[] = [];
+  for (const container of containers) {
+    for (const edgeNode of r.tree.kids(container).filter((k) => isKns(k, "edge"))) {
+      const ed = edgeNode.el;
+      const a = r.string(ed, "a");
+      const b = r.string(ed, "b");
+      const x = r.number(ed, "x", "An edge");
+      const y = r.number(ed, "y", "An edge");
+      if (a === undefined || b === undefined || x === undefined || y === undefined) {
+        r.warn("missing-required", "An edge is missing a, b, x or y, so it was dropped.");
+        continue;
+      }
+      const rawTag = r.string(ed, "tag");
+      let tag: EdgeTagValue = "distinct";
+      let unknownTag: string | undefined;
+      if (rawTag !== undefined) {
+        if (isEdgeTag(rawTag)) {
+          tag = rawTag;
+        } else {
+          unknownTag = rawTag;
+          r.warn("invalid-value", `The edge between "${a}" and "${b}" has an unknown tag "${rawTag}"; it is treated as distinct.`);
+        }
+      }
+      const edge: EdgeTag = { a, b, x, y, tag };
+      if (unknownTag !== undefined) edge.rawTag = unknownTag;
+      const edgeExtra = extraAttributes(ed, ["a", "b", "x", "y", "tag"]);
+      if (edgeExtra) edge.extra = edgeExtra;
+      const edgeForeign = r.foreignKids(edgeNode);
+      if (edgeForeign) edge.foreign = edgeForeign;
+      edges.push(edge);
+    }
+  }
+  return edges;
+}
+
+/** Reads one `scheme` (section 5.6). */
+function readScheme(r: Reader, node: Node, regionIds: ReadonlySet<string>): Scheme | undefined {
+  const id = r.string(node.el, "id");
+  if (id === undefined) {
+    r.warn("missing-required", "A scheme has no id, so it was dropped.");
+    return undefined;
+  }
+  const fabricsNodes: Node[] = [];
+  const fillsNodes: Node[] = [];
+  const edgesNodes: Node[] = [];
+  const foreign: string[] = [];
+  for (const kid of r.tree.kids(node)) {
+    if (isKns(kid, "fabrics")) fabricsNodes.push(kid);
+    else if (isKns(kid, "fills")) fillsNodes.push(kid);
+    else if (isKns(kid, "edges")) edgesNodes.push(kid);
+    else foreign.push(r.tree.foreignText(kid));
+  }
+
+  const { fabrics, fabricIds } = readFabrics(r, fabricsNodes);
+  const fills: SchemeFill[] = [];
+  const filled = new Set<string>();
+  for (const fillNode of fillsNodes.flatMap((container) => r.tree.kids(container)).filter((k) => isKns(k, "fill"))) {
+    const region = r.string(fillNode.el, "region");
+    const fabric = r.string(fillNode.el, "fabric");
+    if (region === undefined || fabric === undefined) {
+      r.warn("missing-required", `A fill in the scheme "${id}" is missing its region or fabric, so it was dropped.`, id);
+      continue;
+    }
+    if (filled.has(region)) r.warn("duplicate-id", `The scheme "${id}" fills the region "${region}" more than once.`, region);
+    filled.add(region);
+    if (!regionIds.has(region)) r.warn("unknown-region", `The scheme "${id}" fills the region "${region}", which is not defined.`, region);
+    if (!fabricIds.has(fabric)) r.warn("unknown-fabric", `The scheme "${id}" uses the fabric "${fabric}", which it does not define.`, region);
+    const fill: SchemeFill = { region, fabric };
+    const fillExtra = extraAttributes(fillNode.el, ["region", "fabric"]);
+    if (fillExtra) fill.extra = fillExtra;
+    const fillForeign = r.foreignKids(fillNode);
+    if (fillForeign) fill.foreign = fillForeign;
+    fills.push(fill);
+  }
+
+  const scheme: Scheme = { id, fabrics, fills, edges: readEdges(r, edgesNodes) };
+  const name = r.string(node.el, "name");
+  if (name !== undefined) scheme.name = name;
+  const containers: NonNullable<Scheme["containers"]> = {};
+  const fabricsExtras = r.container(fabricsNodes, "fabric");
+  if (fabricsExtras) containers.fabrics = fabricsExtras;
+  const fillsExtras = r.container(fillsNodes, "fill");
+  if (fillsExtras) containers.fills = fillsExtras;
+  const edgesExtras = r.container(edgesNodes, "edge");
+  if (edgesExtras) containers.edges = edgesExtras;
+  if (Object.keys(containers).length > 0) scheme.containers = containers;
+  const extra = extraAttributes(node.el, ["id", "name"]);
+  if (extra) scheme.extra = extra;
+  if (foreign.length > 0) scheme.foreign = foreign;
+  return scheme;
+}
+
 /**
  * Reads the kns pattern metadata from SVG text. Bad metadata produces
  * warnings, never an exception; only text that is not well-formed XML throws.
@@ -266,8 +415,10 @@ export function readPattern(svgText: string): ReadResult {
   const pattern: Pattern = { version, units: "mm", fabrics: [], regions: [], edges: [], foreign: [] };
   // Kept as written so that rewriting the file does not quietly turn "px" into "mm".
   if (units !== undefined && units !== "mm") pattern.rawUnits = units;
-  const extra = extraAttributes(el, ["version", "units"]);
+  const extra = extraAttributes(el, ["version", "units", "scheme"]);
   if (extra) pattern.extra = extra;
+  const schemeName = r.string(el, "scheme");
+  if (schemeName !== undefined) pattern.scheme = schemeName;
 
   // Everything under the pattern that is not the first board or a container
   // goes to `foreign`, including kns elements a newer version added.
@@ -275,11 +426,13 @@ export function readPattern(svgText: string): ReadResult {
   const fabricsNodes: Node[] = [];
   const regionsNodes: Node[] = [];
   const edgesNodes: Node[] = [];
+  const schemesNodes: Node[] = [];
   for (const kid of tree.kids(patternNode)) {
     if (isKns(kid, "board") && !boardNode) boardNode = kid;
     else if (isKns(kid, "fabrics")) fabricsNodes.push(kid);
     else if (isKns(kid, "regions")) regionsNodes.push(kid);
     else if (isKns(kid, "edges")) edgesNodes.push(kid);
+    else if (isKns(kid, "schemes")) schemesNodes.push(kid);
     else pattern.foreign.push(tree.foreignText(kid));
   }
 
@@ -303,53 +456,8 @@ export function readPattern(svgText: string): ReadResult {
     }
   }
 
-  const fabricIds = new Set<string>();
-  for (const container of fabricsNodes) {
-    for (const fabricNode of tree.kids(container).filter((k) => isKns(k, "fabric"))) {
-      const f = fabricNode.el;
-      const id = r.string(f, "id");
-      if (id === undefined) {
-        r.warn("missing-required", "A fabric has no id, so it was dropped.");
-        continue;
-      }
-      if (fabricIds.has(id)) r.warn("duplicate-id", `More than one fabric has the id "${id}".`, id);
-      fabricIds.add(id);
-      const fabric: Fabric = { id };
-      const name = r.string(f, "name");
-      if (name !== undefined) fabric.name = name;
-      for (const key of ["class", "print", "finish"] as const) {
-        const value = r.string(f, key);
-        if (value !== undefined) fabric[key] = value;
-      }
-      // A fabric with a or b but neither C nor h is in the older CIELAB form (section 5.2),
-      // so its L is not an OKLCH lightness. a and b are still kept below as extra attributes.
-      const hasLab = r.string(f, "a") !== undefined || r.string(f, "b") !== undefined;
-      const hasLch = r.string(f, "C") !== undefined || r.string(f, "h") !== undefined;
-      if (hasLab && !hasLch) {
-        r.warn("invalid-value", `Fabric "${id}" gives its colour in the older CIELAB form (L, a, b), so the colour was ignored.`, id);
-      } else {
-        for (const channel of ["L", "C", "h"] as const) {
-          const value = r.number(f, channel, `Fabric "${id}"`, id);
-          if (value === undefined) continue;
-          if (!COLOUR_RANGE[channel](value)) {
-            r.warn("invalid-value", `Fabric "${id}" has ${channel} outside its range (${COLOUR_RANGE_TEXT[channel]}): "${f.getAttribute(channel)}".`, id);
-            continue;
-          }
-          fabric[channel] = value;
-        }
-      }
-      const fabricExtra = extraAttributes(f, ["id", "name", "class", "print", "finish", "L", "C", "h"]);
-      if (fabricExtra) fabric.extra = fabricExtra;
-      const palette = tree
-        .kids(fabricNode)
-        .filter((k) => isKns(k, "color"))
-        .flatMap((k) => readPaletteColor(r, k, id) ?? []);
-      if (palette.length > 0) fabric.palette = palette;
-      const fabricForeign = r.foreignKids(fabricNode, "color");
-      if (fabricForeign) fabric.foreign = fabricForeign;
-      pattern.fabrics.push(fabric);
-    }
-  }
+  const { fabrics, fabricIds } = readFabrics(r, fabricsNodes);
+  pattern.fabrics = fabrics;
 
   const regionIds = new Set<string>();
   for (const container of regionsNodes) {
@@ -391,37 +499,20 @@ export function readPattern(svgText: string): ReadResult {
     }
   }
 
-  for (const container of edgesNodes) {
-    for (const edgeNode of tree.kids(container).filter((k) => isKns(k, "edge"))) {
-      const ed = edgeNode.el;
-      const a = r.string(ed, "a");
-      const b = r.string(ed, "b");
-      const x = r.number(ed, "x", "An edge");
-      const y = r.number(ed, "y", "An edge");
-      if (a === undefined || b === undefined || x === undefined || y === undefined) {
-        r.warn("missing-required", "An edge is missing a, b, x or y, so it was dropped.");
-        continue;
-      }
-      const rawTag = r.string(ed, "tag");
-      let tag: EdgeTagValue = "distinct";
-      let unknownTag: string | undefined;
-      if (rawTag !== undefined) {
-        if (isEdgeTag(rawTag)) {
-          tag = rawTag;
-        } else {
-          unknownTag = rawTag;
-          r.warn("invalid-value", `The edge between "${a}" and "${b}" has an unknown tag "${rawTag}"; it is treated as distinct.`);
-        }
-      }
-      const edge: EdgeTag = { a, b, x, y, tag };
-      if (unknownTag !== undefined) edge.rawTag = unknownTag;
-      const edgeExtra = extraAttributes(ed, ["a", "b", "x", "y", "tag"]);
-      if (edgeExtra) edge.extra = edgeExtra;
-      const edgeForeign = r.foreignKids(edgeNode);
-      if (edgeForeign) edge.foreign = edgeForeign;
-      pattern.edges.push(edge);
+  pattern.edges = readEdges(r, edgesNodes);
+
+  const schemes: Scheme[] = [];
+  const schemeIds = new Set<string>();
+  for (const container of schemesNodes) {
+    for (const schemeNode of tree.kids(container).filter((k) => isKns(k, "scheme"))) {
+      const scheme = readScheme(r, schemeNode, regionIds);
+      if (!scheme) continue;
+      if (schemeIds.has(scheme.id)) r.warn("duplicate-id", `More than one scheme has the id "${scheme.id}".`, scheme.id);
+      schemeIds.add(scheme.id);
+      schemes.push(scheme);
     }
   }
+  if (schemes.length > 0) pattern.schemes = schemes;
 
   const containers: NonNullable<Pattern["containers"]> = {};
   const fabricsExtras = r.container(fabricsNodes, "fabric");
@@ -430,6 +521,8 @@ export function readPattern(svgText: string): ReadResult {
   if (regionsExtras) containers.regions = regionsExtras;
   const edgesExtras = r.container(edgesNodes, "edge");
   if (edgesExtras) containers.edges = edgesExtras;
+  const schemesExtras = r.container(schemesNodes, "scheme");
+  if (schemesExtras) containers.schemes = schemesExtras;
   if (Object.keys(containers).length > 0) pattern.containers = containers;
 
   return { pattern, warnings: r.warnings };

@@ -98,8 +98,39 @@ export interface EdgeTag {
   foreign?: string[];
 }
 
+/** The fabric a scheme gives one region. */
+export interface SchemeFill {
+  /** The id of one of the pattern's regions. */
+  region: string;
+  /** The id of one of the scheme's own fabrics. */
+  fabric: string;
+  extra?: ExtraAttribute[];
+  /** Child elements the reader did not recognise, as XML text, kept so they survive a rewrite. */
+  foreign?: string[];
+}
+
+/** Another set of fabrics for the same drawing. Its fabric ids are its own, and may repeat ids used elsewhere in the file. */
+export interface Scheme {
+  id: string;
+  name?: string;
+  fabrics: Fabric[];
+  /** As the file lists them. If a region is filled twice, the first fill counts. */
+  fills: SchemeFill[];
+  /** Used in place of the pattern's own edges. */
+  edges: EdgeTag[];
+  /** What each container element carries beyond its modelled entries. */
+  containers?: {
+    fabrics?: ContainerExtras;
+    fills?: ContainerExtras;
+    edges?: ContainerExtras;
+  };
+  extra?: ExtraAttribute[];
+  /** Child elements the reader did not recognise, as XML text, kept so they survive a rewrite. */
+  foreign?: string[];
+}
+
 /**
- * What a `fabrics`, `regions` or `edges` container carries besides the
+ * What a container such as `fabrics` or `regions` carries besides the
  * entries the library models.
  */
 export interface ContainerExtras {
@@ -116,15 +147,20 @@ export interface Pattern {
    * writer emits it in place of `units`, so a rewrite does not change it.
    */
   rawUnits?: string;
+  /** The name of the pattern's own set of fabrics, for a reader that lists it beside `schemes`. */
+  scheme?: string;
   board?: Board;
   fabrics: Fabric[];
   regions: Region[];
   edges: EdgeTag[];
+  /** Other sets of fabrics for the same drawing, in the file's order. Left out when there are none. */
+  schemes?: Scheme[];
   /** What each container element carries beyond its modelled entries. */
   containers?: {
     fabrics?: ContainerExtras;
     regions?: ContainerExtras;
     edges?: ContainerExtras;
+    schemes?: ContainerExtras;
   };
   /**
    * Child elements of the pattern that the library does not model, in any
@@ -138,6 +174,7 @@ export interface Pattern {
 export type WarningCode =
   | "duplicate-id"
   | "unknown-fabric"
+  | "unknown-region"
   | "invalid-value"
   | "missing-required"
   | "newer-version";
@@ -145,7 +182,7 @@ export type WarningCode =
 export interface Warning {
   code: WarningCode;
   message: string;
-  /** The id of the fabric or region the warning is about, when there is one. */
+  /** The id of the fabric, region or scheme the warning is about, when there is one. */
   id?: string;
 }
 

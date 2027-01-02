@@ -9,7 +9,7 @@ import {
   XML_NAMESPACE,
   type ScannedElement,
 } from "./scan.js";
-import type { ContainerExtras, ExtraAttribute, Fabric, Pattern } from "./types.js";
+import type { ContainerExtras, EdgeTag, ExtraAttribute, Fabric, Pattern, Scheme } from "./types.js";
 
 /** Anything outside the XML 1.0 Char production, including lone surrogates. */
 const NOT_XML_CHAR = /[^\u0009\u000A\u000D\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/u;
@@ -140,6 +140,40 @@ function paletteXml(fabric: Fabric, prefixes: Prefixes): string {
     .join("");
 }
 
+function fabricsXml(fabrics: Fabric[], extras: ContainerExtras | undefined, prefixes: Prefixes): string {
+  return container(
+    "fabrics",
+    extras,
+    fabrics.map((f) =>
+      entry("fabric", attributes([["id", f.id], ["name", f.name], ["class", f.class], ["print", f.print], ["finish", f.finish], ["L", f.L], ["C", f.C], ["h", f.h]], f.extra, prefixes), f.foreign, paletteXml(f, prefixes)),
+    ),
+    prefixes,
+  );
+}
+
+function edgesXml(edges: EdgeTag[], extras: ContainerExtras | undefined, prefixes: Prefixes): string {
+  return container(
+    "edges",
+    extras,
+    edges.map((e) => {
+      // An unknown tag is read as "distinct"; if the caller has since set a
+      // real tag, that change wins over the text the file had.
+      const tag = e.rawTag !== undefined && e.tag === "distinct" ? e.rawTag : e.tag;
+      return entry("edge", attributes([["a", e.a], ["b", e.b], ["x", e.x], ["y", e.y], ["tag", tag]], e.extra, prefixes), e.foreign);
+    }),
+    prefixes,
+  );
+}
+
+function schemeXml(scheme: Scheme, prefixes: Prefixes): string {
+  const fills = scheme.fills.map((f) => entry("fill", attributes([["region", f.region], ["fabric", f.fabric]], f.extra, prefixes), f.foreign));
+  const inner =
+    fabricsXml(scheme.fabrics, scheme.containers?.fabrics, prefixes) +
+    container("fills", scheme.containers?.fills, fills, prefixes) +
+    edgesXml(scheme.edges, scheme.containers?.edges, prefixes);
+  return entry("scheme", attributes([["id", scheme.id], ["name", scheme.name]], scheme.extra, prefixes), scheme.foreign, inner);
+}
+
 function serialize(pattern: Pattern): string {
   const prefixes = new Prefixes();
   let body = "";
@@ -147,14 +181,7 @@ function serialize(pattern: Pattern): string {
     const b = pattern.board;
     body += entry("board", attributes([["x", b.x], ["y", b.y], ["width", b.width], ["height", b.height]], b.extra, prefixes), b.foreign);
   }
-  body += container(
-    "fabrics",
-    pattern.containers?.fabrics,
-    pattern.fabrics.map((f) =>
-      entry("fabric", attributes([["id", f.id], ["name", f.name], ["class", f.class], ["print", f.print], ["finish", f.finish], ["L", f.L], ["C", f.C], ["h", f.h]], f.extra, prefixes), f.foreign, paletteXml(f, prefixes)),
-    ),
-    prefixes,
-  );
+  body += fabricsXml(pattern.fabrics, pattern.containers?.fabrics, prefixes);
   body += container(
     "regions",
     pattern.containers?.regions,
@@ -163,20 +190,11 @@ function serialize(pattern: Pattern): string {
     ),
     prefixes,
   );
-  body += container(
-    "edges",
-    pattern.containers?.edges,
-    pattern.edges.map((e) => {
-      // An unknown tag is read as "distinct"; if the caller has since set a
-      // real tag, that change wins over the text the file had.
-      const tag = e.rawTag !== undefined && e.tag === "distinct" ? e.rawTag : e.tag;
-      return entry("edge", attributes([["a", e.a], ["b", e.b], ["x", e.x], ["y", e.y], ["tag", tag]], e.extra, prefixes), e.foreign);
-    }),
-    prefixes,
-  );
+  body += edgesXml(pattern.edges, pattern.containers?.edges, prefixes);
+  body += container("schemes", pattern.containers?.schemes, (pattern.schemes ?? []).map((s) => schemeXml(s, prefixes)), prefixes);
   body += foreignBlock(pattern.foreign);
   const open = `<kns:pattern xmlns:kns="${KNS_NAMESPACE}"`;
-  const own = attributes([["version", pattern.version], ["units", pattern.rawUnits ?? pattern.units]], pattern.extra, prefixes);
+  const own = attributes([["version", pattern.version], ["units", pattern.rawUnits ?? pattern.units], ["scheme", pattern.scheme]], pattern.extra, prefixes);
   return `${open}${prefixes.declarations()}${own}>${body}</kns:pattern>`;
 }
 

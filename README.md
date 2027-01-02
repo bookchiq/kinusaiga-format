@@ -13,7 +13,7 @@ A kinusaiga pattern is a set of cut lines on a board. Grooves are cut along the 
 
 A **lines-only** pattern is a plain SVG at real size: `width` and `height` in mm, a matching `viewBox`, and every cut line drawn once as a solid black 0.3 mm stroke. It opens and prints anywhere.
 
-An **enriched** pattern adds a `<kns:pattern>` element inside `<metadata>`. It records the board, the fabrics and their colours, which fabric goes in which region and how neighbouring fabrics relate. Regions are never stored as shapes: they are always rebuilt from the cut lines, and the metadata points at them with anchor points.
+An **enriched** pattern adds a `<kns:pattern>` element inside `<metadata>`. It records the board, the fabrics and their colours, which fabric goes in which region and how neighbouring fabrics relate. It can also hold other sets of fabrics for the same drawing. Regions are never stored as shapes: they are always rebuilt from the cut lines, and the metadata points at them with anchor points.
 
 See the [specification](docs/format.md) for the details and examples.
 

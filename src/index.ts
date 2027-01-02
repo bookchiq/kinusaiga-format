@@ -12,6 +12,8 @@ export type {
   Pattern,
   ReadResult,
   Region,
+  Scheme,
+  SchemeFill,
   Warning,
   WarningCode,
 } from "./types.js";

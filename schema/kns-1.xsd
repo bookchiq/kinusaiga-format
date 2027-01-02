@@ -7,9 +7,9 @@
   elements: validate the extracted <kns:pattern> element against it, not the
   whole SVG file.
 
-  Every element accepts extra attributes from any namespace. <kns:pattern> and
-  <kns:fabric> also accept extra child elements from other namespaces, after
-  their own, so tools can add their own data without breaking validation.
+  Every element accepts extra attributes from any namespace. <kns:pattern>,
+  <kns:fabric> and <kns:scheme> also accept extra child elements from other
+  namespaces, after their own, so tools can add their own data without breaking validation.
   Readers keep what they don't know.
 
   Dedicated to the public domain under CC0 1.0. See LICENSE-CC0.
@@ -28,6 +28,7 @@
       <xs:element name="fabrics" type="kns:FabricsType" minOccurs="0"/>
       <xs:element name="regions" type="kns:RegionsType" minOccurs="0"/>
       <xs:element name="edges" type="kns:EdgesType" minOccurs="0"/>
+      <xs:element name="schemes" type="kns:SchemesType" minOccurs="0"/>
       <xs:any namespace="##other" processContents="lax" minOccurs="0" maxOccurs="unbounded"/>
     </xs:sequence>
     <xs:attribute name="version" type="xs:positiveInteger" use="required"/>
@@ -38,6 +39,7 @@
         </xs:restriction>
       </xs:simpleType>
     </xs:attribute>
+    <xs:attribute name="scheme" type="xs:string"/>
     <xs:anyAttribute namespace="##any" processContents="lax"/>
   </xs:complexType>
 
@@ -161,6 +163,42 @@
       <xs:enumeration value="distinct"/>
     </xs:restriction>
   </xs:simpleType>
+
+  <xs:complexType name="SchemesType">
+    <xs:sequence>
+      <xs:element name="scheme" type="kns:SchemeType" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+    <xs:anyAttribute namespace="##any" processContents="lax"/>
+  </xs:complexType>
+
+  <!-- Another set of fabrics for the same drawing. Its fabric ids are its own.
+       Its edges are used in place of the pattern's. -->
+  <xs:complexType name="SchemeType">
+    <xs:sequence>
+      <xs:element name="fabrics" type="kns:FabricsType" minOccurs="0"/>
+      <xs:element name="fills" type="kns:FillsType" minOccurs="0"/>
+      <xs:element name="edges" type="kns:EdgesType" minOccurs="0"/>
+      <xs:any namespace="##other" processContents="lax" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+    <xs:attribute name="id" type="xs:token" use="required"/>
+    <xs:attribute name="name" type="xs:string"/>
+    <xs:anyAttribute namespace="##any" processContents="lax"/>
+  </xs:complexType>
+
+  <xs:complexType name="FillsType">
+    <xs:sequence>
+      <xs:element name="fill" type="kns:FillType" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+    <xs:anyAttribute namespace="##any" processContents="lax"/>
+  </xs:complexType>
+
+  <!-- The fabric a scheme gives one region. region is the id of one of the
+       pattern's regions, and fabric the id of one of the scheme's fabrics. -->
+  <xs:complexType name="FillType">
+    <xs:attribute name="region" type="xs:token" use="required"/>
+    <xs:attribute name="fabric" type="xs:token" use="required"/>
+    <xs:anyAttribute namespace="##any" processContents="lax"/>
+  </xs:complexType>
 
   <xs:simpleType name="PositiveLength">
     <xs:restriction base="xs:decimal">
